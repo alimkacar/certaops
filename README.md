@@ -6,35 +6,35 @@
   <p>
     <img alt="Release 0.1.0" src="https://img.shields.io/badge/release-0.1.0-6D5DFB">
     <img alt="Python 3.10–3.13" src="https://img.shields.io/badge/Python-3.10%E2%80%933.13-3776AB?logo=python&logoColor=white">
-    <img alt="927 tests passing" src="https://img.shields.io/badge/tests-927_passing-2EA44F">
     <img alt="21 SAP tools" src="https://img.shields.io/badge/SAP_tools-21-0FAAFF">
     <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-0B2239">
   </p>
 </div>
 
+English | [Türkçe](README.tr.md)
+
 > [!IMPORTANT]
 > CertaOps is an independent open-source project. It is not affiliated with, sponsored by,
 > certified by, or endorsed by SAP SE.
 
-## Overview
+## What CertaOps is
 
-CertaOps is a Python toolkit and operator console for AI-assisted SAP procurement analysis. It
-combines an authenticated HTTP API, a provider-neutral model runtime, 21 bounded SAP tools, a
-read-only OData adapter, an S/4HANA simulator, and an optional MCP server.
+CertaOps is a Python toolkit and operator console for AI-assisted SAP procurement analysis. A
+buyer or auditor asks a question such as "why is this material short?" or "where is this
+invoice stuck?", a language model picks from 21 bounded SAP tools, and the answer comes back
+with SAP references attached.
+
+The model may suggest a tool call. It cannot grant itself permissions, widen organizational
+scope, disable DLP, lower a risk tier, approve an operation, or suppress the audit trail. Those
+decisions stay in deterministic Python code, and that one rule shaped most of the design below.
 
 The current release is deliberately **read-only**. Mutating tools are absent from the model,
-HTTP API, and MCP catalogs when `SAP_READ_ONLY=true`. The OData client independently rejects
-`POST`, `PATCH`, `PUT`, `DELETE`, and `MERGE` before a network request can be sent.
+HTTP API, and MCP catalogs when `SAP_READ_ONLY=true`, and the OData client independently rejects
+`POST`, `PATCH`, `PUT`, `DELETE`, and `MERGE` before a request can leave the process. The
+model-backed runtime has completed more than 20 hours of continuous read-only testing against
+the SAP API Business Hub sandbox with both write locks enabled.
 
-The model may suggest a tool call; it cannot grant itself permissions, widen organizational
-scope, disable DLP, lower a risk tier, approve an operation, or suppress the audit trail. Those
-decisions remain in deterministic application code.
-
-The model-backed runtime has also completed more than 20 hours of continuous, read-only testing
-against the SAP API Business Hub sandbox. Both application write locks remained enabled for the
-entire run.
-
-### What it covers
+### What it answers
 
 - material search and material context;
 - stock, MRP shortages, and supplier comparisons;
@@ -42,19 +42,6 @@ entire run.
 - supplier delivery, quality, and financial-risk views;
 - connection, capability, authorization, audit, and reconciliation diagnostics;
 - structured reports generated from SAP-sourced results.
-
-### Safety boundary
-
-| Control | Enforcement |
-|---|---|
-| Identity | Static-token or OIDC authentication; role and scope checks on every request |
-| SAP scope | Tenant, company code, plant, and purchasing-organization ABAC |
-| Read-only mode | Catalog filter, policy denial, backend denial, and HTTP-method denial |
-| Risk | R0–R4 tool tier plus runtime impact scoring |
-| Privacy | Field projection, D0–D3 classification, DLP, masking, and pseudonymization |
-| Network | SAP host allowlist, TLS verification, bounded timeout/retry, and circuit breaker |
-| Audit | Correlation metadata, evidence handles, and a tamper-evident hash chain |
-| Cost/performance | Schema, result, SAP-call, iteration, and concurrency budgets |
 
 ## Architecture
 
@@ -74,28 +61,111 @@ flowchart LR
     D --> E[Audit / evidence / telemetry]
 ```
 
-The web console uses the authenticated HTTP API. MCP is a separate stdio integration for clients
-such as Claude Desktop, VS Code, or Cursor; adding MCP does not bypass the same tool-level policy,
-DLP, or audit gates.
+One user turn is one model loop: the channel resolves the caller into an `ActorContext`, a
+rule-based router chooses which tool packs the model may see, the model proposes calls, and
+every call passes the policy gate, the SAP adapter, DLP, and the audit ledger in that order.
+
+The public package is `certaops`. The internal runtime lives in `robotics_agent`, the original
+namespace, which is kept so that existing imports keep working.
+
+## What we built and why
+
+| Part | Why it exists |
+|---|---|
+| Single agent runtime with domain profiles | A domain (procurement, planning, P2P, platform) is a prompt fragment, a tool pack, an iteration budget, and access scopes. All four are data, so one runtime reads them and runs one model loop instead of one agent per domain. |
+| Two-stage, rule-based tool routing | Only a small bootstrap pack is visible at first; the router then opens the domain packs the actor is authorized for. A mutating tool the actor may not use is never shown to the model. Routing is rule-based (Turkish inflection and common typos included) and spends no model tokens. |
+| `ToolSpec` contract | Every tool declares its risk tier, required scopes, approval policy, idempotency behaviour, timeout, and result token budget. `execute_tool` refuses to run a handler without a policy decision. |
+| Policy decision point, deny by default | Unknown tool, missing scope, out-of-scope plant or company code, closed write window: each is checked before the handler runs, and the decision is written to the audit ledger. |
+| Three-axis risk model | A static R0–R4 tier, a D0–D3 data class, and a 0–100 impact score computed at call time from SAP-verified values. A 500 EUR request and a 2 million EUR request no longer share one label, and runtime scoring can raise a tier but never lower it. |
+| Approval records | "The user said yes in chat" is not evidence. An approval is bound to the SHA-256 of the payload, expires, is single-use, and enforces separation of duties. SAP Build Process Automation can supply it; a local gateway implements the same contract. |
+| Provider-neutral model contracts | The runtime never sees a provider SDK type. Gemini (Developer API or Vertex AI) is the default; Anthropic is optional and exists to prove the contract really is provider-neutral. Security logic therefore lives in one code path. |
+| Direct-answer path | When a question maps deterministically to one read-only tool, the model is not called at all and SAP data never leaves the process. If the model already called the tool and the result is self-contained, it is not sent back for rephrasing. Only allowlisted read tools qualify, and the policy gate, DLP, and audit still run. |
+| Evidence handles and result budgets | The model sees a summary; the full SAP record is stored behind an unguessable handle bound to tenant and user. Trimming never drops business IDs, amounts, ETags, approvals, or policy decisions. |
+| Field policy, DLP, and pseudonyms | Tool access and field access are separate decisions. DLP classifies by field name as well as by pattern. Depending on where data is going, D3 values are masked, dropped, denied, or replaced with per-tenant HMAC pseudonyms, so "is this the same supplier?" stays answerable without exposing the raw value. |
+| Tenant-scoped cache | A badly keyed cache gives the right answer to the wrong person. Keys include tenant, scope hash, organization, and tool version; D3 data is never cached. |
+| Tamper-evident audit ledger | Each call records actor, policy decision, before/after, SAP message, and correlation ID in a hash chain that `verify()` checks. Checkpoints can be exported to an external append-only store. |
+| SQLite with WAL and `BEGIN IMMEDIATE` | Approvals, idempotency, sessions, audit, and evidence must survive restarts and be consistent across uvicorn workers. Moving to PostgreSQL or HANA changes one module. |
+| OData V4 first, V2 as fallback | V4 gives ETags, server-driven paging, JSON `$batch`, and a structured error model. V2 fills gaps where no released V4 service exists. Service contracts are verified against `$metadata`, and CI checks them against recorded EDMX files. |
+| HTTP core | Host allowlist against SSRF, CSRF fetch with one refresh, retries only where safe and respecting `Retry-After`, and a circuit breaker so an SAP outage fails fast instead of filling the thread pool. |
+| Bounded read concurrency | Measured: a sandbox OData call takes about 150–360 ms while the Python side spends 1–31 ms, and `sap_material_360` makes six independent reads. Running them together cuts turn time by about 60%. |
+| S/4HANA simulator | The whole flow, including MRP supply and demand, runs without SAP access. It implements the same backend ports, so the tool layer cannot tell the difference. |
+| Same-origin operator console | Vanilla HTML, CSS, and JavaScript served from the API origin under a strict CSP. No CORS, no token sent to another origin, no CDN, and no Node build step. |
+| Runtime settings allowlist | The console can change only listed settings, within bounds, and consequential changes need a second person. Authentication, SAP credentials, and the egress allowlist are deployment decisions and cannot be changed from a browser. |
+| Optional MCP server | For Claude Desktop, VS Code, or Cursor. Every call still goes through `execute_tool`, so authorization, risk, approval, idempotency, DLP, and audit apply. |
+| Eval gate in CI | Separate from unit tests, it measures the behaviour of the system including the model. Security categories must pass at 100%. |
+
+### SAP ECC 6.0 EHP8 path
+
+ECC reuses the same HTTP, authentication, error, and contract layer, but not the S/4 query
+patterns. EHP8 has no released public OData API and no OData V4 without RAP, so the ECC adapter
+targets custom Z-Gateway OData V2 services that wrap BAPIs: joins happen in CDS rather than in
+Python, document flow is built from EKBE, and idempotency is kept in an SAP-side table instead of
+a header-text search. Every ECC service is reported as custom, never as released. The required
+ABAP objects are listed in [docs/ECC_ABAP_REQUIREMENTS.md](docs/ECC_ABAP_REQUIREMENTS.md).
+
+## What we deliberately did not use
+
+| Alternative | Why not | Used instead |
+|---|---|---|
+| One agent per SAP domain with handoffs | A multi-domain question cost one model turn per domain, results were merged outside the model, and the handoff envelope was an extra security surface. | Single runtime; domains are data. The old classes remain only as a compatibility facade. |
+| An agent framework (LangChain, LangGraph, and similar) | The policy gate, DLP, and budgets had to sit in one code path that we control. | Our own loop in `certaops/runtime/agent.py`. |
+| Showing every tool schema on every turn | Token cost and attack surface. | Bootstrap pack plus routed, authorized domain packs within a 3,000-token schema budget per agent. |
+| Model-based intent routing | Spends tokens and is not deterministic. | Rule-based router. |
+| Sending full SAP payloads back to the model | Data egress and token cost. | Evidence handles, field projection, and the direct-answer path. |
+| Regex-only masking | A value that does not match a pattern slips through. | Classification by field name plus patterns in one DLP engine. |
+| `***` masking | Destroys the ability to compare records. | Per-tenant HMAC pseudonyms: deterministic, not reversible without the key, not correlatable across tenants. |
+| Sanitizing streamed text chunk by chunk | A secret split across two chunks matches in neither. | Boundary-safe streaming DLP. |
+| Caching by tool name and arguments | Field-level authorization and tenant isolation break in one move. | Keys that include every authorization and isolation dimension. |
+| Direct table reads and GUI automation (RPA) | They sit outside released, versioned API contracts. | Released OData V4, then V2 or SOAP, then a controlled custom API; table reads and RPA are documented exceptions only. |
+| RFC via PyRFC for ECC | Needs the NetWeaver RFC SDK binary, which pip cannot install, and would bypass the HTTP, authentication, retry, and allowlist layer. | Z-Gateway OData V2 services wrapping BAPIs. |
+| An async rewrite for parallel reads | Same gain, but the whole tool layer would be rewritten. | Threads inside a single tool call; `httpx.Client` is thread-safe and the breaker is lock-protected. |
+| Calling the audit log immutable | Anyone with write access to the database could rebuild the chain. | A tamper-evident chain plus exportable checkpoints, with the limit stated in code. |
+| A separate-origin frontend with a build step | Requires CORS and sending the token to another origin, and adds a supply chain. | Same-origin vanilla console. |
+| MCP as the primary interface | In MCP the loop belongs to the client, so pack routing, reasoning tier, history DLP, per-turn budgets, and the direct-answer path cannot be enforced. | Our own agent loop; MCP is an optional facade. |
+
+## How the design changed
+
+Several parts exist because an earlier version got something wrong. The code keeps these notes
+next to the fix:
+
+| Earlier approach | Problem | Now |
+|---|---|---|
+| One `SAPDomainAgent` per domain | N times the model cost, plus a handoff path to secure | One runtime with domain profiles |
+| Masking by regex at one point (tool results) | Missed values that did not match; error paths never reached DLP | Field-aware DLP and a separate output gate for errors and model text |
+| A single risk label per tool | Small and very large requests looked the same | Static impact profile plus runtime score |
+| Retention cleanup at startup and on access | Expired sessions and evidence stayed on disk in long-running processes | Periodic purge job with a declared period per data type |
+| Encryption settings declared but never read | `.env.example` promised encryption that did not happen | AES-256-GCM for evidence, sessions, and audit; encryption without a key refuses to start |
+| A fresh `$metadata` fetch for every new session | Repeated contract calls | Process-wide schema cache |
+
+Commit history: first public toolkit on 1 August 2026; provider-layer migration (Gemini default,
+Anthropic optional) and removal of redundant tools on 17 August; read-only release and CI
+stabilization on 2 September; security, concurrency, and correctness fixes on 7 September;
+sandbox `401` diagnostics on 13 September.
+
+## Safety boundary
+
+| Control | Enforcement |
+|---|---|
+| Identity | Static-token or OIDC authentication; role and scope checks on every request |
+| SAP scope | Tenant, company code, plant, and purchasing-organization ABAC |
+| Read-only mode | Catalog filter, policy denial, backend denial, and HTTP-method denial |
+| Risk | R0–R4 tool tier plus runtime impact scoring |
+| Privacy | Field projection, D0–D3 classification, DLP, masking, and pseudonymization |
+| Network | SAP host allowlist, TLS verification, bounded timeout/retry, and circuit breaker |
+| Audit | Correlation metadata, evidence handles, and a tamper-evident hash chain |
+| Cost/performance | Schema, result, SAP-call, iteration, and concurrency budgets |
 
 ## Requirements
 
 - Python 3.10–3.13
 - macOS, Linux, or Windows
-- an Anthropic or Gemini API key for conversational answers
+- a Gemini or Anthropic API key for conversational answers
 - optional: an authorized SAP S/4HANA OData endpoint for live reads
 
-The simulator, deterministic tools, tests, and acceptance checks do not require a model key or
+The simulator, deterministic tools, tests, and acceptance checks need neither a model key nor an
 SAP tenant.
 
-Reference documentation:
-
-- [Data handling and retention](docs/DATA_HANDLING.md)
-- [ECC ABAP integration requirements](docs/ECC_ABAP_REQUIREMENTS.md)
-
 ## Quick start
-
-Clone or download this repository, then run:
 
 ```bash
 python3 -m venv .venv
@@ -107,13 +177,9 @@ python scripts/verify.py
 pytest -q
 ```
 
-On Windows PowerShell, activate the environment with:
+On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1`.
 
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-Explore the deterministic tool layer:
+Explore the deterministic tool layer without a model:
 
 ```bash
 python demo.py --list
@@ -123,24 +189,11 @@ python demo.py --tool sap_material_360 --args '{"material_id":"SFT-SCN-270"}'
 
 ## Configure a model provider
 
-Copy the example configuration. Real values belong only in `.env`; never place them in an
-example file, command committed to shell history, or source code.
+Real values belong only in `.env`, never in an example file, shell history, or source code.
 
 ```bash
 cp .env.example .env
 chmod 600 .env
-```
-
-Anthropic:
-
-```ini
-MODEL_PROVIDER=anthropic
-MODEL_NAME=claude-sonnet-5
-ANTHROPIC_API_KEY=<your-anthropic-key>
-```
-
-```bash
-python -m pip install -e ".[anthropic]"
 ```
 
 Gemini Developer API:
@@ -163,8 +216,20 @@ GOOGLE_CLOUD_PROJECT=<project-id>
 GOOGLE_CLOUD_LOCATION=europe-west4
 ```
 
+Anthropic:
+
+```ini
+MODEL_PROVIDER=anthropic
+MODEL_NAME=claude-sonnet-5
+ANTHROPIC_API_KEY=<your-anthropic-key>
+```
+
+```bash
+python -m pip install -e ".[anthropic]"
+```
+
 `MODEL_PROVIDER` is authoritative. If keys for more than one provider exist, the launcher uses the
-explicit provider and validates that provider's own credential.
+explicit provider and validates that provider's credential.
 
 ## Start the operator console
 
@@ -173,15 +238,9 @@ and role, then opens the console in the browser.
 
 ```bash
 ./baslat.command
-```
-
-Non-interactive examples:
-
-```bash
 ./baslat.command --sim --rol denetci
 ./baslat.command --sap --rol satinalmaci
 PORT=8123 ./baslat.command --sap --rol denetci
-./baslat.command --help
 ```
 
 | Role | Intended use |
@@ -194,14 +253,13 @@ The launcher creates local role tokens once in `.env.local`, stores only their h
 `config/principals.json`, keeps both SAP write locks enabled, copies the selected token to the
 clipboard, and binds the service to `127.0.0.1`.
 
-For a platform-neutral start:
+On any platform:
 
 ```bash
 python run_api.py
 ```
 
-Then open `http://127.0.0.1:8000/ui`. API documentation is available at
-`http://127.0.0.1:8000/docs`.
+Then open `http://127.0.0.1:8000/ui`. API documentation is at `http://127.0.0.1:8000/docs`.
 
 ## Connect to live SAP
 
@@ -224,17 +282,15 @@ SAP_READ_ONLY=true
 SAP_DRY_RUN=true
 ```
 
-Supported connection paths include OAuth 2.0 client credentials, SAP BTP Destination, the SAP API
-Business Hub sandbox, and development-only Basic authentication. Production profiles fail closed
-when TLS verification, authentication, state encryption, host restrictions, or read-only controls
-are unsafe.
+Supported connection paths are OAuth 2.0 client credentials, SAP BTP Destination, the SAP API
+Business Hub sandbox, and development-only Basic authentication. Production profiles refuse to
+start when TLS verification, authentication, state encryption, host restrictions, or read-only
+controls are unsafe.
 
 Run live integration tests only against an authorized quality tenant:
 
 ```bash
-SAP_INTEGRATION_TESTS=1 \
-SAP_INTEGRATION_MATERIAL=<material-id> \
-pytest tests/integration -v
+SAP_INTEGRATION_TESTS=1 SAP_INTEGRATION_MATERIAL=<material-id> pytest tests/integration -v
 ```
 
 > [!CAUTION]
@@ -245,13 +301,14 @@ pytest tests/integration -v
 ## Data sent to the model provider
 
 Conversational mode sends the user's prompt and the minimum tool context needed for synthesis to
-the configured model provider. Tool results pass through field policy and DLP before model egress;
-D3 fields are masked, dropped, denied, or tenant-scoped pseudonyms are substituted according to
-the active sink policy.
+the configured provider. Tool results pass through field policy and DLP before they leave the
+process; D3 fields are masked, dropped, denied, or replaced with tenant-scoped pseudonyms
+according to the active sink policy. Questions answered by the direct-answer shortcut send nothing to the provider.
 
 This is a technical control, not a substitute for a data-processing agreement. Before using live
-SAP data, confirm the selected provider, region, retention settings, account terms, and your
+SAP data, confirm the provider, region, retention settings, account terms, and your
 organization's privacy policy. Use the simulator when external model egress is not approved.
+Retention periods and data classes are documented in [docs/DATA_HANDLING.md](docs/DATA_HANDLING.md).
 
 ## HTTP API
 
@@ -269,21 +326,13 @@ organization's privacy policy. Use the simulator when external model egress is n
 | `GET /ui/mcp` | Secret-free MCP status and client template |
 | `POST /ui/mcp/test` | Read-only MCP initialize/tools-list diagnostic |
 
-The operator UI is vanilla HTML, CSS, and JavaScript served from the same origin. It uses no CDN,
-analytics, third-party font, or build-time Node dependency. A strict Content Security Policy is
-applied, model/SAP output is rendered as text, and the bearer token is held in `sessionStorage`.
-
 ## MCP server
-
-Install the optional MCP dependency and inspect the read-only catalog:
 
 ```bash
 python -m pip install -e ".[mcp]"
 certaops-mcp --list
 certaops-mcp
 ```
-
-Minimal client configuration:
 
 ```json
 {
@@ -302,19 +351,17 @@ Minimal client configuration:
 }
 ```
 
-The stdio server has a process-scoped actor rather than per-request authentication. Use the HTTP
-API for multi-user deployments. Do not copy SAP credentials into committed MCP configuration;
-inject them from a local environment or managed secret store.
+The stdio server acts as one process-scoped user and has no per-request authentication. Use the
+HTTP API for multi-user deployments, and inject SAP credentials from the environment or a secret
+store rather than committed configuration.
 
 ## Tool catalog
 
-The registry contains 21 tools; 20 are visible in the default read-only product catalog. The
-dormant `sap_pr_submit` implementation exists only for isolated future-write regression tests and
-is denied by the current release boundary.
+The registry holds 21 tools; 20 are visible in the default read-only catalog. The dormant
+`sap_pr_submit` write exists only for isolated future-write regression tests and is denied by the
+current release boundary.
 
-Representative tools:
-
-| Domain | Tools |
+| Domain | Representative tools |
 |---|---|
 | Platform | `sap_connection_health`, `sap_discover_capabilities`, `sap_get_execution_audit` |
 | Master data | `sap_search_materials`, `sap_material_360` |
@@ -323,67 +370,40 @@ Representative tools:
 | Procure-to-pay | `sap_document_flow`, `sap_purchase_order_360`, `sap_supplier_invoice_status`, `sap_invoice_block_explain` |
 | Reporting | `sap_generate_report` |
 
-Document relationships are never inferred. Each edge must carry an SAP reference field such as
+Document relationships are never inferred. Each edge carries an SAP reference field such as
 `EKPO-BANFN`, `MSEG-EBELN`, or `RSEG-EBELN`.
 
-## Security and repository hygiene
+## Verification
 
-- `.env`, `.env.local`, `.env.real-sap`, `.env.yedek-*`, private keys, local principals, SQLite
-  state, logs, generated reports, archives, and build outputs are ignored by Git.
-- Only sanitized `.env.*.example` templates are intended for version control.
-- The CI workflow uses read-only permissions, runs Gitleaks across full history, audits Python
-  dependencies, creates an SBOM, and executes policy/privacy/concurrency/performance gates.
-- Production credentials should come from a managed secret store; plaintext `.env` files are a
-  local-development convenience and must remain owner-readable only.
-- If a credential is ever committed, removing the file is insufficient: revoke/rotate the value
-  first, then rewrite repository history before publishing.
-
-Pre-push checks:
-
-```bash
-ruff check .
-pytest -q
-python scripts/verify.py
-python demo.py --tokens
-python scripts/perf_benchmark.py
-pip-audit --progress-spinner off --skip-editable
-bandit -r src baslat.py run_api.py run_cli.py demo.py -q -ll
-git diff --check
-```
-
-## Verification status
-
-Verified locally on 2 September 2026:
-
-| Gate | Result |
+| Check | What it covers |
 |---|---|
-| Full suite | 927 passed, 15 skipped, 1 expected xfail |
-| Acceptance checks | 28/28 passed |
-| Ruff | Passed |
-| Dependency audit | No known vulnerabilities |
-| Bandit | No high- or medium-severity findings |
-| Schema budgets | 5/5 domain profiles within budget |
-| Simulator performance | 9/9 scenarios within latency, SAP-call, and result budgets |
-| SAP API Business Hub soak | 20+ hours, read-only; both write locks enabled |
+| CI test suite | Unit, policy, security, privacy, concurrency, contract, and end-to-end tests on Python 3.10 and 3.13 |
+| Eval gate | Model-inclusive behaviour; security categories must pass at 100% |
+| Performance gate | Schema token budget per agent, result budgets, SAP-call budgets (no N+1), read-only p95, and cross-tenant cache isolation |
+| Supply chain | `pip-audit`, an SBOM, and Gitleaks across the full history |
+| SAP API Business Hub soak | 20+ hours of continuous read-only use with both write locks enabled |
 
-The skipped tests require an explicitly authorized SAP integration tenant. Simulator latency does
-not predict WAN, SAP workload, authorization, or custom-service latency in a live environment.
-The API Business Hub sandbox run validates the public API surface and long-running read path; it
-does not prove customer-tenant semantics or production capacity.
+Simulator latency does not predict WAN, SAP workload, authorization, or custom-service latency.
+The sandbox run validates the public API surface and the long-running read path; it does not
+prove customer-tenant semantics or production capacity.
 
 ## Project status
 
-CertaOps is an alpha release intended for architecture evaluation, simulator-backed development,
-and controlled quality-tenant pilots. It is not a certified SAP product or production support
-offering. Production deployments still require organization-specific threat modeling, managed
-identity and secrets, external highly available state, immutable audit export, monitoring, backup,
-and incident-response procedures.
+CertaOps is an alpha release for architecture evaluation, simulator-backed development, and
+controlled quality-tenant pilots. It is not a certified SAP product or a production support
+offering. Production use still needs organization-specific threat modeling, managed identity and
+secrets, external highly available state, immutable audit export, monitoring, backup, and
+incident-response procedures.
 
-## Contributing
+## Repository hygiene
 
-Changes must preserve the core invariant: identity, authorization, organizational scope, risk,
-approval, DLP, and audit decisions stay in deterministic code rather than prompts. Include focused
-tests for every behavior change and run the pre-push checks before opening a pull request.
+`.env` files, private keys, local principals, SQLite state, logs, generated reports, archives,
+and build outputs are ignored by Git; only sanitized `*.example` templates are versioned. If a
+credential is ever committed, deleting the file is not enough: revoke it first, then rewrite the
+history before publishing.
+
+Changes must keep the core rule: identity, authorization, organizational scope, risk, approval,
+DLP, and audit decisions stay in deterministic code, never in prompts.
 
 ## License and trademarks
 
