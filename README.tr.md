@@ -49,11 +49,13 @@ tamamladı.
 ```mermaid
 flowchart LR
     U[Operatör / API istemcisi] --> A[Kimlik doğrulamalı HTTP API]
-    U2[MCP istemcisi] --> M[MCP stdio sunucusu]
+    U2[MCP istemcisi] --> M[MCP sunucusu: stdio / HTTP]
+    A -. isteğe bağlı .-> I[İnceleme: planlayıcı, uzmanlar, doğrulayıcı]
     A --> R[Pack yönlendirici]
     R --> L[Model çalışma ortamı]
     L -. önerir .-> T[Sınırlı araç kaydı]
     M --> T
+    I --> T
     T --> P[RBAC / ABAC / risk / onay]
     P --> S[SAP adaptörü]
     S --> O[OData V4 / V2]
@@ -62,7 +64,7 @@ flowchart LR
     D --> E[Denetim / kanıt / telemetri]
 ```
 
-Bir kullanıcı turu tek bir model döngüsüdür: kanal, çağıranı bir `ActorContext`e çözer; kural
+Bir `/chat` turu tek bir model döngüsüdür: kanal, çağıranı bir `ActorContext`e çözer; kural
 tabanlı yönlendirici modelin hangi araç paketlerini görebileceğini seçer; model çağrı önerir ve
 her çağrı sırasıyla politika kapısından, SAP adaptöründen, DLP'den ve denetim defterinden geçer.
 
@@ -90,9 +92,10 @@ altında durur; mevcut import'lar kırılmasın diye korunmuştur.
 | HTTP çekirdeği | SSRF'ye karşı host izin listesi, tek yenilemeli CSRF akışı, yalnız güvenli durumlarda ve `Retry-After`a uyan yeniden deneme, ve SAP kesintisinde iş parçacığı havuzunu doldurmak yerine hızlı hata veren devre kesici. |
 | Sınırlı eşzamanlı okuma | Ölçüm: sandbox'ta bir OData çağrısı yaklaşık 150–360 ms sürerken Python tarafı 1–31 ms harcıyor ve `sap_material_360` altı bağımsız okuma yapıyor. Bunları birlikte çalıştırmak tur süresini yaklaşık %60 kısaltıyor. |
 | S/4HANA simülatörü | MRP arz ve talebi dahil tüm akış SAP erişimi olmadan çalışır. Simülatör aynı backend portlarını uyguladığı için araç katmanı farkı göremez. |
-| Aynı origin'den sunulan operatör konsolu | Sıkı bir CSP altında API ile aynı origin'den sunulan sade HTML, CSS ve JavaScript. CORS yok, token başka bir origin'e gitmiyor, CDN yok, Node derleme adımı yok. |
+| Aynı origin'den sunulan operatör konsolu | Sıkı bir CSP altında API ile aynı origin'den sunulan sade HTML, CSS ve JavaScript. CORS yok, token başka bir origin'e gitmiyor, CDN yok, Node derleme adımı yok. Yanıt, okunduğu SAP kayıtlarıyla yan yana gösterilir; Türkçe ve İngilizcedir, araç kodu yerine işin adını yazar. Paketteki yazı tipi Atkinson Hyperlegible Next'tir (OFL). |
 | Çalışma zamanı ayarları için izin listesi | Konsol yalnız listedeki ayarları, sınırlar içinde değiştirebilir; sonuç doğuran değişiklikler ikinci bir kişinin onayını ister. Kimlik doğrulama, SAP kimlik bilgileri ve dışa çıkış izin listesi dağıtım kararıdır ve tarayıcıdan değiştirilemez. |
-| İsteğe bağlı MCP sunucusu | Claude Desktop, VS Code veya Cursor için. Her çağrı yine `execute_tool` üzerinden geçer; yetki, risk, onay, idempotency, DLP ve denetim aynen uygulanır. |
+| İsteğe bağlı MCP sunucusu | Claude Desktop, VS Code veya Cursor için; stdio veya kimlik doğrulamalı Streamable HTTP ile. Araçlar, kaynaklar ve hazır prompt'lar çağıranın yetkisine göre süzülür. Her çağrı yine `execute_tool` üzerinden geçer; yetki, risk, onay, idempotency, DLP ve denetim aynen uygulanır. |
+| İsteğe bağlı çok ajanlı inceleme | Birden çok SAP alanına yayılan sorular için. SAP verisini hiç görmeyen bir planlayıcı soruyu böler, yetkisi daraltılmış salt okunur uzmanlar paralel çalışır, araçsız bir sentezleyici cevabı yazar ve cevaptaki belge numarası, tarih ve tutarları deterministik kod araç sonuçlarıyla karşılaştırır. |
 | CI'da değerlendirme (eval) kapısı | Birim testlerinden ayrıdır ve modeli de içeren sistem davranışını ölçer. Güvenlik kategorilerinde eşik %100'dür. |
 
 ### SAP ECC 6.0 EHP8 yolu
@@ -109,7 +112,7 @@ olarak değil, özel servis olarak raporlanır. Gereken ABAP nesneleri
 
 | Alternatif | Neden kullanılmadı | Yerine |
 |---|---|---|
-| Domain başına ayrı ajan ve aralarında devir | Çok domainli bir soru domain başına bir model turu demekti, sonuçlar modelin dışında birleştiriliyordu ve devir zarfı ayrı bir güvenlik yüzeyiydi. | Tek çalışma ortamı; domainler veri. Eski sınıflar yalnızca uyumluluk cephesi olarak duruyor. |
+| Domain başına ayrı ajan ve aralarında devir | Çok domainli bir soru domain başına bir model turu demekti, sonuçlar modelin dışında birleştiriliyordu ve devir zarfı ayrı bir güvenlik yüzeyiydi. | Varsayılan olarak tek çalışma ortamı; domainler veri. Çok ajanlı yol isteğe bağlıdır, yalnız çok domainli sorularda çalışır ve kontrolü ajanlar arasında devretmek yerine yapılandırılmış bulguları araçsız bir sentezleyiciye verir. |
 | Bir ajan çatısı (LangChain, LangGraph ve benzerleri) | Politika kapısı, DLP ve bütçelerin kontrolümüzdeki tek bir kod yolunda durması gerekiyordu. | `certaops/runtime/agent.py` içindeki kendi döngümüz. |
 | Her turda tüm araç şemalarını göstermek | Token maliyeti ve saldırı yüzeyi. | Başlangıç paketi ve yönlendirilen, yetkili domain paketleri; ajan başına 3.000 tokenlik şema bütçesi. |
 | Niyeti modelle yönlendirmek | Token harcar ve deterministik değildir. | Kural tabanlı yönlendirici. |
@@ -236,6 +239,10 @@ seçilen sağlayıcıyı kullanır ve yalnız onun kimlik bilgisini doğrular.
 
 ## Operatör konsolunu başlatma
 
+![CertaOps konsolu: yanıt ve yanında okunan SAP kaydı](assets/console-tr.png)
+
+*Örnek verili simülasyon modu.*
+
 macOS'ta `baslat.command` dosyasına çift tıklayın veya Terminal'de çalıştırın. Menü veri
 kaynağını ve rolü sorar, ardından konsolu tarayıcıda açar.
 
@@ -321,6 +328,7 @@ Saklama süreleri ve veri sınıfları [docs/DATA_HANDLING.md](docs/DATA_HANDLIN
 |---|---|
 | `GET /health` | Çalışma ortamı, model, SAP backend'i, saklama ve güvenlik durumu |
 | `POST /chat` | Denetimli tek bir konuşma turu |
+| `POST /investigate` | Salt okunur, çok domainli inceleme; açılmadıkça 404 döner |
 | `GET /tools` | Kullanıcının görebildiği araç ve risk sözleşmeleri |
 | `GET /agents` | Domain/profil kataloğu |
 | `GET /telemetry` | Token, önbellek, politika, gizlilik ve SAP çağrısı metrikleri |
@@ -333,10 +341,14 @@ Saklama süreleri ve veri sınıfları [docs/DATA_HANDLING.md](docs/DATA_HANDLIN
 
 ## MCP sunucusu
 
+MCP eklentisi Python 3.11 veya üstünü ister (resmi SDK v2); CertaOps'un geri kalanı 3.10'da
+çalışmaya devam eder.
+
 ```bash
 python -m pip install -e ".[mcp]"
 certaops-mcp --list
-certaops-mcp
+certaops-mcp                                            # stdio
+certaops-mcp --transport http --host 127.0.0.1 --port 8765
 ```
 
 ```json
@@ -357,8 +369,29 @@ certaops-mcp
 ```
 
 stdio sunucusu süreç düzeyinde tek bir kullanıcı adına çalışır ve istek başına kimlik
-doğrulaması yoktur. Çok kullanıcılı kurulumda HTTP API'yi kullanın; SAP kimlik bilgilerini
-commit edilen yapılandırmaya değil, ortamdan veya bir sır deposundan verin.
+doğrulaması yoktur. Birden çok kullanıcı için HTTP taşımasını kullanın: her istek kendi
+kullanıcısını statik veya OIDC bearer token'ından çözer, yazma araçları her zaman kapalıdır,
+Host/Origin kontrolü ve istek sınırları uygulanır. Kimlik doğrulama kapalıyken sunucu, loopback
+için açıkça izin vermediğiniz sürece HTTP ile başlamaz. SAP kimlik bilgilerini commit edilen
+yapılandırmaya değil, ortamdan veya bir sır deposundan verin. Kurulum ve tehdit modeli:
+[docs/MCP.md](docs/MCP.md).
+
+## Çok ajanlı inceleme
+
+Varsayılan olarak kapalıdır. `AGENT_MULTI_AGENT_ENABLED=true` yapın, ardından
+`POST /investigate` ucunu veya CLI'da `/investigate <soru>` komutunu kullanın.
+
+| Adım | Sınır |
+|---|---|
+| Planlayıcı | DLP'den geçmiş soruyu ve domain listesini görür, SAP verisini hiç görmez. Planı kod doğrular; geçersizse kural tabanlı plana dönülür. |
+| Uzmanlar | Domain başına yalıtılmış bir çalışma ortamı; paralel çalışır, çağıranın yetkisi okumaya daraltılır. |
+| Sentezleyici | Aracı yoktur. Bulgular ona güvenilmeyen veri olarak verilir. |
+| Doğrulayıcı | Modelsiz, düz kod. Desteksiz değer bir kez onarım başlatır; yine kalırsa cevapta işaretlenir ve inceleme gerekir diye bildirilir. |
+
+Tek domain eşleşirse soruyu tek çalışma ortamı cevaplar. Token, süre ve iterasyon bütçeleri
+incelemenin tamamını kapsar. Doğrulayıcı bir değerin araç sonuçlarında geçtiğini denetler,
+cümlenin doğru olduğunu değil. Tasarım ve bilinen sınırlar:
+[docs/MULTI_AGENT.md](docs/MULTI_AGENT.md).
 
 ## Araç kataloğu
 
