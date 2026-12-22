@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -226,6 +227,13 @@ class SecuritySettings:
     # adi tahmin edebilir.
     disabled_tools: tuple[str, ...] = field(
         default_factory=lambda: _env_tuple("AGENT_DISABLED_TOOLS", "")
+    )
+
+    # REST API'nin kabul ettigi `Host` adlari (DNS rebinding savunmasi). Bos =
+    # kontrol yok. AGENT_AUTH_MODE=none iken bu liste dikkate alinmaz: yalniz
+    # loopback adlari kabul edilir.
+    allowed_hosts: tuple[str, ...] = field(
+        default_factory=lambda: _env_tuple("AGENT_ALLOWED_HOSTS")
     )
 
     rate_limit_per_minute: int = field(default_factory=lambda: _env_int("AGENT_RATE_LIMIT", 30))
@@ -780,6 +788,56 @@ class UISettings:
         return problems
 
 
+#: Ayar -> (ortam degiskeni, alt sinir, ust sinir).
+_MULTI_AGENT_BOUNDS: dict[str, tuple[str, float, float]] = {
+    "max_specialists": ("AGENT_MULTI_AGENT_MAX_SPECIALISTS", 1, 5),
+    "token_budget": ("AGENT_MULTI_AGENT_TOKEN_BUDGET", 1_000, 500_000),
+    "timeout_s": ("AGENT_MULTI_AGENT_TIMEOUT_S", 1, 600),
+    "specialist_iterations": ("AGENT_MULTI_AGENT_SPECIALIST_ITERATIONS", 1, 12),
+}
+
+
+@dataclass(frozen=True)
+class MultiAgentSettings:
+    """Istege bagli cok alanli inceleme (bkz. docs/MULTI_AGENT.md).
+
+    Varsayilan KAPALI: tek runtime varsayilan yoldur.
+    """
+
+    enabled: bool = field(
+        default_factory=lambda: _env_bool("AGENT_MULTI_AGENT_ENABLED", False)
+    )
+    max_specialists: int = field(
+        default_factory=lambda: _env_int("AGENT_MULTI_AGENT_MAX_SPECIALISTS", 3)
+    )
+    token_budget: int = field(
+        default_factory=lambda: _env_int("AGENT_MULTI_AGENT_TOKEN_BUDGET", 60_000)
+    )
+    timeout_s: float = field(
+        default_factory=lambda: _env_float("AGENT_MULTI_AGENT_TIMEOUT_S", 120.0)
+    )
+    specialist_iterations: int = field(
+        default_factory=lambda: _env_int("AGENT_MULTI_AGENT_SPECIALIST_ITERATIONS", 5)
+    )
+
+    def validate(self) -> list[str]:
+        problems: list[str] = []
+        for name, (env, low, high) in _MULTI_AGENT_BOUNDS.items():
+            value = getattr(self, name)
+            if not (math.isfinite(value) and low <= value <= high):
+                problems.append(f"{env} {low:g}-{high:g} araliginda olmali (deger: {value}).")
+        return problems
+
+    def clamped(self) -> MultiAgentSettings:
+        """Sinir disi degerleri kirpar: uyari gormezden gelinse de butce asilmaz."""
+        values = {}
+        for name, (_, low, high) in _MULTI_AGENT_BOUNDS.items():
+            value = getattr(self, name)
+            value = min(max(value, low), high) if math.isfinite(value) else low
+            values[name] = type(getattr(self, name))(value)
+        return MultiAgentSettings(enabled=self.enabled, **values)
+
+
 class UnsafeProductionConfig(RuntimeError):
     """Uretim profilinde guvensiz yapilandirma tespit edildi.
 
@@ -809,6 +867,7 @@ class Settings:
     risk: RiskSettings = field(default_factory=RiskSettings)
     logging: LoggingSettings = field(default_factory=LoggingSettings)
     ui: UISettings = field(default_factory=UISettings)
+    multi_agent: MultiAgentSettings = field(default_factory=MultiAgentSettings)
     # development | staging | production
     app_env: str = field(default_factory=lambda: _env("APP_ENV", "development").lower())
     output_dir: Path = field(
@@ -833,6 +892,7 @@ class Settings:
         problems += self.risk.validate()
         problems += self.logging.validate()
         problems += self.ui.validate()
+        problems += self.multi_agent.validate()
         if self.app_env not in {"development", "staging", "production"}:
             problems.append(
                 f"APP_ENV '{self.app_env}' gecersiz. development/staging/production olmali."

@@ -11,6 +11,7 @@ from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.table import Table
 
+from certaops.multiagent import investigate
 from certaops.runtime import SAPAgentRuntime
 
 from .config import get_settings, setup_logging
@@ -25,6 +26,7 @@ BANNER = """[bold cyan]CertaOps[/bold cyan]
   [yellow]/health[/yellow]           SAP, model ve yetki durumu
   [yellow]/butce[/yellow]            aktif sema/token butcesi ve telemetri
   [yellow]/audit[/yellow]            son islem kayitlari ve hash zinciri
+  [yellow]/investigate[/yellow] <soru>  cok alanli salt-okunur inceleme (opsiyonel)
   [yellow]/reset[/yellow]            konusma gecmisini temizle
   [yellow]/cikis[/yellow]            programi kapat
 """
@@ -41,7 +43,7 @@ _RISK_STYLE = {"R0": "green", "R1": "cyan", "R2": "yellow", "R3": "red", "R4": "
 
 
 def _print_tools(agent: SAPAgentRuntime) -> None:
-    visible = set(agent._visible_names())  # noqa: SLF001 - CLI ayni surecte
+    visible = set(agent.visible_tools())
     table = Table(title="Kayitli Toollar", header_style="bold cyan", show_lines=False)
     table.add_column("Tool", style="green", no_wrap=True)
     table.add_column("Domain", style="magenta", no_wrap=True)
@@ -144,6 +146,30 @@ def _run_turn(agent: SAPAgentRuntime, message: str, *, show_tools: bool) -> None
         console.print(f"[green]Dosya olusturuldu:[/green] {artifact}")
 
 
+def _run_investigation(agent: SAPAgentRuntime, settings, question: str) -> None:
+    if not settings.multi_agent.enabled:
+        console.print(
+            "[yellow]Inceleme kapali. Acmak icin AGENT_MULTI_AGENT_ENABLED=true.[/yellow]"
+        )
+        return
+    if not question:
+        console.print("[yellow]Kullanim: /investigate <soru>[/yellow]")
+        return
+    with console.status("[cyan]Inceleniyor...", spinner="dots"):
+        result = investigate(question, actor=agent.actor, settings=settings, channel="cli")
+    console.print()
+    console.print(Markdown(result.text))
+    console.print()
+    domains = ", ".join(f"{s.domain}={s.status}" for s in result.specialists)
+    console.print(
+        f"[dim]{result.mode} | {domains} | kanit kapsami "
+        f"{result.verification.coverage:.0%} | {result.budget['tokens_used']:,} token | "
+        f"{result.investigation_id}[/dim]"
+    )
+    if result.needs_review:
+        console.print("[red]Dikkat:[/red] sonuc gozden gecirilmeli.")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="certaops",
@@ -233,7 +259,10 @@ def main(argv: list[str] | None = None) -> int:
             console.print("[dim]Konusma gecmisi temizlendi.[/dim]")
             continue
         try:
-            _run_turn(agent, user_input, show_tools=show_tools)
+            if lowered.split()[0] == "/investigate":
+                _run_investigation(agent, settings, user_input[len("/investigate") :].strip())
+            else:
+                _run_turn(agent, user_input, show_tools=show_tools)
         except KeyboardInterrupt:
             console.print("\n[yellow]Islem iptal edildi.[/yellow]")
         except Exception as exc:  # noqa: BLE001

@@ -60,6 +60,8 @@ from typing import Any
 from robotics_agent.config import Settings, get_settings
 from robotics_agent.contracts import ActorContext, ExecutionContext, estimate_tokens
 from robotics_agent.core import (
+    BOOTSTRAP_PACK,
+    PACKS,
     RoutingDecision,
     direct_answer_for,
     domains_for_packs,
@@ -277,7 +279,19 @@ class SAPAgentRuntime:
         keep_full_tool_results: int | None = None,
         compacted_result_chars: int = 400,
         stream: bool = False,
+        fixed_packs: tuple[str, ...] | None = None,
+        correlation_id: str = "",
     ) -> None:
+        """``fixed_packs`` verilirse router/kisayol/model-router atlanir ve
+        yalniz bu pack'ler (+ bootstrap) acilir. Gorunurluk yine actor
+        kapsamlarindan gecer: sabit pack yetki KAZANDIRMAZ.
+        """
+        if fixed_packs is not None:
+            unknown = sorted(set(fixed_packs) - set(PACKS))
+            if unknown:
+                raise ValueError(f"Bilinmeyen pack: {', '.join(unknown)}")
+        self.fixed_packs = fixed_packs
+        self.correlation_id = correlation_id
         self.settings = settings or get_settings()
         problems = self.settings.validate()
         for problem in problems:
@@ -769,6 +783,8 @@ class SAPAgentRuntime:
             channel=self.channel,
             dry_run=self.settings.sap.dry_run,
         )
+        if self.correlation_id:
+            execution.correlation_id = self.correlation_id
         with log_context(
             correlation_id=execution.correlation_id,
             execution_id=execution.execution_id,
@@ -805,14 +821,23 @@ class SAPAgentRuntime:
 
         # Once ucuz kural tabanli route hesaplanir. Boylece kisayol turu da
         # onceki turun pack bilgisini tasimaz ve dogru domainle kaydedilir.
-        decision = route(user_message, self.actor)
+        fixed = self.fixed_packs
+        decision = (
+            route(user_message, self.actor)
+            if fixed is None
+            else RoutingDecision(
+                packs=tuple(dict.fromkeys((BOOTSTRAP_PACK, *fixed))), source="fixed"
+            )
+        )
         self.active_packs = list(decision.packs)
         self.last_routing = decision
         profiles = profiles_for_packs(self.active_packs)
         context_key = self._context_key(profiles)
 
-        shortcut = self._try_shortcut(
-            user_message, execution, context_key=context_key
+        shortcut = (
+            self._try_shortcut(user_message, execution, context_key=context_key)
+            if fixed is None
+            else None
         )
         if shortcut is not None:
             self.telemetry.finish_turn(metrics)
