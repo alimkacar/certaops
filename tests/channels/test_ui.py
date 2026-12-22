@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib
 import json
 import logging
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -136,6 +137,39 @@ def test_ui_assets_are_served(client):
     assert client.get("/ui/assets/app.js").status_code == 200
 
 
+def test_ui_uses_only_same_origin_assets(client):
+    """CSP `'self'`: kabugun ve stilin istedigi her dosya bu servisten gelmeli."""
+    shell = client.get("/ui").text
+    css = client.get("/ui/assets/styles.css").text
+    paths = re.findall(r'(?:href|src)="([^"]+)"', shell)
+    paths += [f"/ui/assets/{name}" for name in re.findall(r'url\("([^"]+)"\)', css)]
+    assert any(path.endswith(".woff2") for path in paths)
+    for path in paths:
+        assert path.startswith("/ui/assets/"), path
+        assert client.get(path).status_code == 200, path
+
+
+def test_ui_script_never_parses_html():
+    """SAP metni DOM'a yalniz metin olarak girer."""
+    from robotics_agent.channels.ui import ASSETS_DIR
+
+    script = (ASSETS_DIR / "app.js").read_text(encoding="utf-8")
+    assert not re.search(r"\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML|document\.write", script)
+
+
+def test_ui_names_every_registered_tool_in_both_languages():
+    """Yeni bir arac arayuzde ham koduyla gorunmemeli."""
+    from robotics_agent.channels.ui import ASSETS_DIR
+    from robotics_agent.tools import REGISTRY, load_all_tools
+
+    load_all_tools()
+    script = (ASSETS_DIR / "app.js").read_text(encoding="utf-8")
+    for table in ("TOOL_NAME", "TOOL_DESC"):
+        block = script.split(f"var {table} = {{", 1)[1].split("\n};", 1)[0]
+        for name in REGISTRY:
+            assert len(re.findall(rf"\b{name}:", block)) == 2, (table, name)
+
+
 # --- Yapilandirma ucu ------------------------------------------------------
 def test_ui_config_requires_authentication(client):
     assert client.get("/ui/config").status_code == 401
@@ -146,6 +180,7 @@ def test_ui_config_reports_actor_scopes(client):
     assert body["actor"]["subject"] == "denetci@firma.test"
     assert body["can_read_audit"] is True
     assert body["mode"] == "simulation"
+    assert body["multi_agent_enabled"] is False
 
 
 def test_ui_config_marks_viewer_without_audit_scope(client):

@@ -6,248 +6,217 @@
   <meta name="referrer" content="no-referrer" />
   <meta name="color-scheme" content="light dark" />
   <title>CertaOps</title>
+  <link rel="icon" href="/ui/assets/mark.svg" type="image/svg+xml" />
+  <link rel="preload" href="/ui/assets/atkinson-next-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/ui/assets/styles.css" />
 </head>
 <body>
 
 <div id="live" class="sr-only" role="status" aria-live="polite"></div>
 
-<!-- ======================================================================
-     GIRIS
-     Kabuk kimlik dogrulamasi olmadan servis edilir. Token yalnizca burada
-     girilir, sessionStorage'ta kalir, sunucuya yalnizca Authorization
-     basliginda gider.
-     ================================================================== -->
-<div id="gate" class="gate" hidden>
-  <form id="gate-form" class="gate-card" autocomplete="off" novalidate>
-    <div class="gate-head">
-      <span class="gate-mark" aria-hidden="true"></span>
-      <span class="gate-name">CERTAOPS</span>
-    </div>
+<!-- Giris. Kabuk kimlik dogrulamasi olmadan servis edilir. Token yalnizca
+     burada girilir, sessionStorage'ta kalir, sunucuya yalnizca Authorization
+     basliginda gider. -->
+<main id="gate" class="gate" hidden>
+  <form id="gate-form" class="gate-form" autocomplete="off" novalidate>
+    <img class="gate-mark" src="/ui/assets/mark.svg" alt="" width="72" height="72" />
+    <h1 class="gate-h" data-i18n="gate.h"></h1>
     <p class="gate-sub" data-i18n="gate.sub"></p>
-
-    <label class="gate-field">
-      <span class="lbl" data-i18n="gate.token"></span>
-      <span class="gate-input">
-        <input id="token" type="password" spellcheck="false" autocomplete="off"
-               data-i18n-attr="placeholder:gate.ph" />
-        <button type="button" id="token-eye" class="ghost-btn"
-                data-i18n-attr="aria-label:gate.eye">••</button>
-      </span>
-    </label>
-
-    <button type="submit" class="btn btn-solid btn-wide" data-i18n="gate.go"></button>
+    <label class="field" for="token" data-i18n="gate.token"></label>
+    <div class="gate-input">
+      <input id="token" type="password" spellcheck="false" autocomplete="off"
+             aria-describedby="gate-err gate-note" />
+      <button type="button" id="token-eye" class="btn-quiet" aria-pressed="false"
+              data-i18n="gate.show"></button>
+    </div>
     <p id="gate-err" class="gate-err" role="alert" hidden></p>
-    <p class="gate-note" data-i18n="gate.note"></p>
+    <button type="submit" class="btn btn-solid" data-i18n="gate.go"></button>
+    <p id="gate-note" class="gate-note" data-i18n="gate.note"></p>
   </form>
-</div>
+</main>
 
-<!-- ======================================================================
-     KONSOL
-     ================================================================== -->
 <div id="app" class="app" hidden>
 
-  <!-- Mod tuvali boyar: bir rozete guvenilemez. -->
-  <header class="top">
-    <span class="mark" aria-hidden="true"></span>
-    <span class="wordmark">CERTAOPS</span>
+  <header class="side" id="side">
+    <div class="brand">
+      <img src="/ui/assets/mark.svg" alt="" width="36" height="36" />
+      <span>CertaOps</span>
+      <button type="button" id="menu" class="menu" aria-expanded="false"
+              aria-controls="side-in" data-i18n="ui.menu"></button>
+    </div>
 
-    <span id="mode" class="mode mode-unknown">
-      <span class="mode-hatch" aria-hidden="true"></span>
-      <span id="mode-text" data-i18n="mode.wait"></span>
-    </span>
-    <span id="dry" class="mode mode-dry" hidden data-i18n="mode.dry"></span>
+    <div class="side-in" id="side-in">
+      <nav class="nav" id="nav" data-i18n-attr="aria-label:ui.menu">
+        <button type="button" class="nav-b on" data-view="ledger" data-i18n="nav.ledger"></button>
+        <button type="button" class="nav-b" data-view="tools" data-i18n="nav.tools"></button>
+        <p class="nav-g" data-i18n="nav.g.watch"></p>
+        <button type="button" class="nav-b" data-view="audit" data-scope="audit" data-i18n="nav.audit"></button>
+        <button type="button" class="nav-b" data-view="health" data-i18n="nav.health"></button>
+        <button type="button" class="nav-b" data-view="telemetry" data-scope="audit" data-i18n="nav.telemetry"></button>
+        <button type="button" class="nav-b" data-view="logs" data-scope="audit" data-i18n="nav.logs"></button>
+        <p class="nav-g" data-i18n="nav.g.manage"></p>
+        <button type="button" class="nav-b" data-view="mcp" data-i18n="nav.mcp"></button>
+        <button type="button" class="nav-b" data-view="settings" data-i18n="nav.settings"></button>
+      </nav>
 
-    <nav class="nav" id="nav">
-      <button type="button" class="nav-b on" data-view="ledger" data-i18n="nav.ledger"></button>
-      <button type="button" class="nav-b" data-view="tools" data-i18n="nav.tools"></button>
-      <button type="button" class="nav-b" data-view="health" data-i18n="nav.health"></button>
-      <button type="button" class="nav-b" data-view="telemetry" data-i18n="nav.telemetry"></button>
-      <button type="button" class="nav-b" data-view="audit" data-scope="audit" data-i18n="nav.audit"></button>
-      <button type="button" class="nav-b" data-view="logs" data-scope="audit" data-i18n="nav.logs"></button>
-      <button type="button" class="nav-b" data-view="mcp" data-i18n="nav.mcp"></button>
-      <button type="button" class="nav-b" data-view="settings" data-i18n="nav.settings"></button>
-    </nav>
-
-    <div class="top-right">
-      <span id="who" class="who"></span>
-      <div class="seg" role="group" data-i18n-attr="aria-label:ui.lang">
-        <button type="button" class="seg-b" data-lang="tr">TR</button>
-        <button type="button" class="seg-b" data-lang="en">EN</button>
+      <div class="side-foot">
+        <p id="who" class="who"></p>
+        <div class="side-acts">
+          <div class="seg" role="group" data-i18n-attr="aria-label:ui.lang">
+            <button type="button" class="seg-b" data-lang="tr" lang="tr" aria-label="Türkçe">TR</button>
+            <button type="button" class="seg-b" data-lang="en" lang="en" aria-label="English">EN</button>
+          </div>
+          <button type="button" id="theme" class="side-b"></button>
+          <button type="button" id="out" class="side-b" data-i18n="ui.out"></button>
+        </div>
       </div>
-      <button type="button" id="theme" class="ghost-btn"
-              data-i18n-attr="aria-label:ui.theme" data-i18n-attr2="title:ui.theme">◐</button>
-      <button type="button" id="out" class="ghost-btn"
-              data-i18n-attr="aria-label:ui.out" data-i18n-attr2="title:ui.out">⏻</button>
     </div>
   </header>
 
-  <!-- ================= DEFTER ================= -->
-  <section id="v-ledger" class="view view-ledger">
-    <div class="ledger-wrap">
+  <div class="main">
+    <!-- Hangi veriye bakildigi her ekranda, cumleyle yazar. -->
+    <p id="mode" class="mode"><b id="mode-text"></b> <span id="mode-sub"></span></p>
+
+    <!-- ================= ASISTAN ================= -->
+    <main id="v-ledger" class="view view-ledger">
       <div id="scroll" class="scroll">
         <div id="rail" class="rail">
-          <div id="intro" class="intro">
+          <section id="intro" class="intro">
             <h1 class="intro-h" data-i18n="intro.h"></h1>
             <p class="intro-p" data-i18n="intro.p"></p>
             <div id="seeds" class="seeds"></div>
-          </div>
+          </section>
         </div>
       </div>
 
       <div class="entry-zone">
-        <button type="button" id="to-end" class="to-end" hidden
-                data-i18n-attr="aria-label:ui.toEnd">↓</button>
+        <button type="button" id="to-end" class="btn to-end" hidden data-i18n="ui.toEnd"></button>
         <form id="entry" class="entry">
-          <span class="caret" aria-hidden="true">▸</span>
-          <textarea id="cmd" rows="1" spellcheck="false"
-                    data-i18n-attr="placeholder:entry.ph"></textarea>
-          <button type="submit" id="run" class="run">
-            <span data-i18n="entry.run"></span>
-            <b aria-hidden="true">⏎</b>
-          </button>
+          <label class="sr-only" for="cmd" data-i18n="entry.label"></label>
+          <textarea id="cmd" rows="1" data-i18n-attr="placeholder:entry.ph"></textarea>
+          <button type="submit" id="run" class="btn btn-solid" data-i18n="entry.run"></button>
         </form>
         <div class="entry-foot">
-          <label class="chk">
-            <input id="show-gates" type="checkbox" checked />
-            <span data-i18n="entry.gates"></span>
+          <label id="deep-l" class="chk" hidden>
+            <input id="deep" type="checkbox" aria-describedby="deep-n" />
+            <span data-i18n="entry.deep"></span>
           </label>
-          <span id="sess" class="sess" hidden></span>
-          <span class="grow"></span>
-          <span class="hint" data-i18n="entry.hint"></span>
+          <span id="deep-n" class="hint" data-i18n="entry.hint"></span>
         </div>
       </div>
-    </div>
+    </main>
 
-    <aside class="posture" id="posture">
-      <h2 class="posture-h" data-i18n="post.h"></h2>
-      <div id="posture-body"></div>
-    </aside>
-  </section>
+    <main id="v-tools" class="view view-pane" hidden>
+      <div class="pane">
+        <h1 class="pane-h" data-i18n="nav.tools"></h1>
+        <p class="pane-note" data-i18n="tools.note"></p>
+        <div class="pane-bar">
+          <input id="tool-q" class="find" type="search"
+                 data-i18n-attr="placeholder:tools.find" data-i18n-attr2="aria-label:tools.find" />
+          <div id="tool-chips" class="chips" role="group" data-i18n-attr="aria-label:tools.area"></div>
+        </div>
+        <div id="tools-body" class="pane-body"></div>
+      </div>
+    </main>
 
-  <!-- ================= TOOL'LAR ================= -->
-  <section id="v-tools" class="view view-pane" hidden>
-    <div class="pane">
-      <div class="pane-bar">
-        <label class="find">
-          <input id="tool-q" type="search" data-i18n-attr="placeholder:tools.find" />
-        </label>
-        <div id="tool-chips" class="chips" role="group"></div>
-        <span class="grow"></span>
-        <button type="button" class="btn" data-load="tools" data-i18n="ui.reload"></button>
+    <main id="v-health" class="view view-pane" hidden>
+      <div class="pane">
+        <h1 class="pane-h" data-i18n="nav.health"></h1>
+        <p class="pane-note" data-i18n="health.note"></p>
+        <div class="pane-bar">
+          <button type="button" class="btn" data-load="health" data-i18n="ui.reload"></button>
+        </div>
+        <div id="health-body" class="pane-body"></div>
       </div>
-      <div id="tools-body" class="pane-body"></div>
-    </div>
-  </section>
+    </main>
 
-  <!-- ================= DURUM ================= -->
-  <section id="v-health" class="view view-pane" hidden>
-    <div class="pane">
-      <div class="pane-bar">
-        <span class="pane-note" data-i18n="health.note"></span>
-        <span class="grow"></span>
-        <button type="button" class="btn" data-load="health" data-i18n="ui.reload"></button>
+    <main id="v-telemetry" class="view view-pane" hidden>
+      <div class="pane">
+        <h1 class="pane-h" data-i18n="nav.telemetry"></h1>
+        <p class="pane-note" data-i18n="tel.note"></p>
+        <div class="pane-bar">
+          <button type="button" class="btn" data-load="telemetry" data-i18n="ui.reload"></button>
+        </div>
+        <div id="telemetry-body" class="pane-body"></div>
       </div>
-      <div id="health-body" class="pane-body"></div>
-    </div>
-  </section>
+    </main>
 
-  <!-- ================= TELEMETRI ================= -->
-  <section id="v-telemetry" class="view view-pane" hidden>
-    <div class="pane">
-      <div class="pane-bar">
-        <span class="pane-note" data-i18n="tel.note"></span>
-        <span class="grow"></span>
-        <button type="button" class="btn" data-load="telemetry" data-i18n="ui.reload"></button>
+    <main id="v-audit" class="view view-pane" hidden>
+      <div class="pane">
+        <h1 class="pane-h" data-i18n="nav.audit"></h1>
+        <p class="pane-note" data-i18n="audit.note"></p>
+        <div class="pane-bar">
+          <label class="sel">
+            <span data-i18n="audit.count"></span>
+            <select id="audit-limit">
+              <option>25</option><option selected>60</option>
+              <option>150</option><option>400</option>
+            </select>
+          </label>
+          <button type="button" class="btn" data-load="audit" data-i18n="ui.reload"></button>
+        </div>
+        <div id="audit-body" class="pane-body"></div>
       </div>
-      <div id="telemetry-body" class="pane-body"></div>
-    </div>
-  </section>
+    </main>
 
-  <!-- ================= DENETIM ================= -->
-  <section id="v-audit" class="view view-pane" hidden>
-    <div class="pane">
-      <div class="pane-bar">
-        <span class="pane-note" data-i18n="audit.note"></span>
-        <label class="sel">
-          <span data-i18n="audit.count"></span>
-          <select id="audit-limit">
-            <option>25</option><option selected>60</option>
-            <option>150</option><option>400</option>
-          </select>
-        </label>
-        <span class="grow"></span>
-        <button type="button" class="btn" data-load="audit" data-i18n="ui.reload"></button>
+    <main id="v-mcp" class="view view-pane" hidden>
+      <div class="pane">
+        <h1 class="pane-h" data-i18n="nav.mcp"></h1>
+        <p class="pane-note" data-i18n="mcp.note"></p>
+        <div class="pane-bar">
+          <button type="button" id="mcp-test" class="btn btn-solid" data-i18n="mcp.test"></button>
+          <button type="button" id="mcp-copy" class="btn" data-i18n="mcp.copy"></button>
+          <button type="button" class="btn" data-load="mcp" data-i18n="ui.reload"></button>
+        </div>
+        <div id="mcp-body" class="pane-body"></div>
       </div>
-      <div id="audit-body" class="pane-body"></div>
-    </div>
-  </section>
+    </main>
 
-  <!-- ================= MCP ================= -->
-  <section id="v-mcp" class="view view-pane" hidden>
-    <div class="pane">
-      <div class="pane-bar">
-        <span class="pane-note" data-i18n="mcp.note"></span>
-        <span class="grow"></span>
-        <button type="button" id="mcp-test" class="btn" data-i18n="mcp.test"></button>
-        <button type="button" id="mcp-copy" class="btn" data-i18n="mcp.copy"></button>
-        <button type="button" class="btn" data-load="mcp" data-i18n="ui.reload"></button>
+    <main id="v-settings" class="view view-pane" hidden>
+      <div class="pane">
+        <h1 class="pane-h" data-i18n="nav.settings"></h1>
+        <p class="pane-note" data-i18n="cfg.lead"></p>
+        <div class="pane-bar">
+          <button type="button" class="btn" data-load="settings" data-i18n="ui.reload"></button>
+        </div>
+        <div id="settings-body" class="pane-body"></div>
       </div>
-      <div id="mcp-body" class="pane-body"></div>
-    </div>
-  </section>
+    </main>
 
-  <!-- ================= AYARLAR ================= -->
-  <section id="v-settings" class="view view-pane" hidden>
-    <div class="pane">
-      <div class="pane-bar">
-        <span class="pane-t" data-i18n="cfg.title"></span>
-        <span class="grow"></span>
-        <button type="button" class="btn" data-load="settings" data-i18n="ui.reload"></button>
+    <main id="v-logs" class="view view-pane" hidden>
+      <div class="pane">
+        <h1 class="pane-h" data-i18n="nav.logs"></h1>
+        <p class="pane-note" data-i18n="logs.note"></p>
+        <div class="pane-bar">
+          <label class="sel">
+            <span data-i18n="logs.level"></span>
+            <select id="log-level">
+              <option>DEBUG</option><option selected>INFO</option>
+              <option>WARNING</option><option>ERROR</option>
+            </select>
+          </label>
+          <label class="chk">
+            <input id="log-follow" type="checkbox" />
+            <span data-i18n="logs.follow"></span>
+          </label>
+          <button type="button" class="btn" data-load="logs" data-i18n="ui.reload"></button>
+        </div>
+        <div id="logs-body" class="pane-body"></div>
       </div>
-      <div id="settings-body" class="pane-body"></div>
-    </div>
-  </section>
-
-  <!-- ================= LOG ================= -->
-  <section id="v-logs" class="view view-pane" hidden>
-    <div class="pane">
-      <div class="pane-bar">
-        <label class="sel">
-          <span data-i18n="logs.level"></span>
-          <select id="log-level">
-            <option>DEBUG</option><option selected>INFO</option>
-            <option>WARNING</option><option>ERROR</option>
-          </select>
-        </label>
-        <label class="chk">
-          <input id="log-follow" type="checkbox" />
-          <span data-i18n="logs.follow"></span>
-        </label>
-        <span class="grow"></span>
-        <button type="button" class="btn" data-load="logs" data-i18n="ui.reload"></button>
-      </div>
-      <div id="logs-body" class="pane-body"></div>
-    </div>
-  </section>
-</div>
-
-<!-- Tam kayit paneli -->
-<div id="sheet" class="sheet" hidden role="dialog" aria-modal="true">
-  <div class="sheet-in">
-    <header class="sheet-top">
-      <div>
-        <p class="lbl" id="sheet-kicker"></p>
-        <h2 id="sheet-title" class="sheet-title"></h2>
-      </div>
-      <div class="sheet-acts">
-        <button type="button" id="sheet-copy" class="btn" data-i18n="ui.copy"></button>
-        <button type="button" id="sheet-x" class="ghost-btn" data-i18n-attr="aria-label:ui.close">✕</button>
-      </div>
-    </header>
-    <div id="sheet-body" class="sheet-body"></div>
+    </main>
   </div>
 </div>
+
+<!-- Kayit paneli. <dialog>: odak tuzagi, Esc ve odagin geri donusu tarayicidan. -->
+<dialog id="sheet" class="sheet" aria-labelledby="sheet-title">
+  <div class="sheet-top">
+    <h2 id="sheet-title" class="sheet-title"></h2>
+    <button type="button" id="sheet-back" class="btn" data-i18n="ui.back" hidden></button>
+    <button type="button" id="sheet-copy" class="btn" data-i18n="ui.copy"></button>
+    <button type="button" id="sheet-x" class="btn" data-i18n="ui.close"></button>
+  </div>
+  <div id="sheet-body" class="sheet-body"></div>
+</dialog>
 
 <div id="toasts" class="toasts" aria-live="polite"></div>
 

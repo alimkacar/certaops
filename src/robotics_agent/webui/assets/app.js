@@ -1,5 +1,5 @@
 /* ==========================================================================
-   CertaOps — Ray konsolu
+   CertaOps arayüzü
 
    Üç kural:
 
@@ -21,39 +21,36 @@
    ========================================================================== */
 var I18N = {
   tr: {
-    'gate.sub': 'Konsola bağlanmak için erişim token\'ınızı girin.',
-    'gate.token': 'Erişim token\'ı', 'gate.ph': 'Bearer token', 'gate.go': 'Bağlan',
-    'gate.eye': 'Token\'ı göster/gizle',
-    'gate.note': 'Token yalnızca bu sekmenin belleğinde tutulur, sekme kapanınca silinir ve sunucuya yalnızca Authorization başlığında gönderilir.',
-    'gate.bad': 'Token geçersiz veya süresi dolmuş.',
-    'gate.scope': 'Bu token konsolu açabilir ama gerekli kapsamlara sahip değil.',
-    'gate.down': 'Servise ulaşılamıyor.',
+    'gate.sub': 'Yanıtlar okunan kayıtla birlikte gelir. Başlamak için erişim anahtarınızı girin.',
+    'gate.token': 'Erişim anahtarı', 'gate.go': 'Giriş yap',
+    'gate.note': 'Anahtar yalnızca bu sekmede tutulur ve sekme kapanınca silinir. Anahtarınız yoksa sistem yöneticinizden isteyin.',
+    'gate.bad': 'Anahtar geçersiz veya süresi dolmuş. Sistem yöneticinizden yeni anahtar isteyin.',
+    'gate.scope': 'Bu anahtarın arayüzü kullanma yetkisi yok. Sistem yöneticinize başvurun.',
+    'gate.wait': 'Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.',
+    'gate.down': 'Servise ulaşılamıyor. Bağlantınızı kontrol edip yeniden deneyin.',
 
-    'mode.wait': 'BAĞLANIYOR', 'mode.sim': 'SİMÜLASYON', 'mode.live': 'CANLI SAP',
-    'mode.dry': 'DRY-RUN KİLİDİ',
+    'mode.wait': 'Bağlanıyor', 'mode.sim': 'Simülasyon.', 'mode.live': 'Canlı SAP.',
 
-    'nav.ledger': 'defter', 'nav.tools': 'tool\'lar', 'nav.health': 'durum',
-    'nav.telemetry': 'telemetri', 'nav.audit': 'denetim', 'nav.logs': 'log',
-    'nav.mcp': 'mcp',
+    'nav.ledger': 'Asistan', 'nav.tools': 'Neler yapabilir', 'nav.health': 'Sistem durumu',
+    'nav.telemetry': 'Kullanım', 'nav.audit': 'Denetim kaydı', 'nav.logs': 'Sistem günlüğü',
+    'nav.mcp': 'MCP bağlantısı',
 
-    'ui.lang': 'Dil', 'ui.theme': 'Tema', 'ui.out': 'Çıkış', 'ui.reload': 'Yenile',
-    'ui.copy': 'Kopyala', 'ui.close': 'Kapat', 'ui.toEnd': 'En alta',
+    'ui.lang': 'Dil', 'ui.out': 'Çıkış yap', 'ui.reload': 'Yenile',
+    'ui.copy': 'Kopyala', 'ui.close': 'Kapat', 'ui.toEnd': 'Son yanıta in',
     'ui.copied': 'Panoya kopyalandı', 'ui.copyFail': 'Kopyalanamadı',
-    'ui.loading': 'Yükleniyor…', 'ui.failed': 'Yüklenemedi',
-    'ui.toolToggle': 'Bu tool\u2019un çalışma detayını aç/kapat',
+    'ui.loading': 'Yükleniyor', 'ui.failed': 'Yüklenemedi',
     'ui.forbidden': 'Bu görünüm için yetkiniz yok.',
     'ui.yes': 'evet', 'ui.no': 'hayır', 'ui.unset': 'değerlendirilmedi',
     'ui.more': 'daha', 'ui.rows': 'satır', 'ui.cols': 'sütun', 'ui.full': 'Tam kayıt',
-    'ui.raw': 'Ham JSON',
-    'nav.settings': 'ayarlar',
-    'cfg.title': 'Çalışma zamanı ayarları',
+    'ui.raw': 'Ham veri',
+    'nav.settings': 'Ayarlar',
     'cfg.apply': 'Uygula',
     'cfg.saved': 'Kaydedildi',
-    'cfg.restart': 'yeniden başlatmada',
+    'cfg.restart': 'yeniden başlatınca geçerli olur',
     'cfg.overridden': 'değiştirilmiş',
-    'cfg.consequential': 'sonuç doğuran',
+    'cfg.consequential': 'ikinci onay gerekir',
     'cfg.consequentialNote': 'Gerçek SAP\u2019a yazma kapısını ya da bir koruma katmanını etkiler; ikinci bir kimliğin onayını ister.',
-    'cfg.envPinned': 'ortamda sabit',
+    'cfg.envPinned': 'sunucuda sabitlenmiş',
     'cfg.envPinnedNote': 'Bu ayar kabuk/container ortam değişkeniyle verilmiş. Dış ortam her zaman arayüzü yener; değiştirmek için deployment tanımını düzenleyin.',
     'cfg.noScope': 'yetki yok',
     'cfg.noScopeNote': 'Değiştirmek platform.config kapsamı gerektiriyor.',
@@ -78,135 +75,171 @@ var I18N = {
     'ui.clipped': '{n} karakter gizlendi',
     'ui.bigJson': 'Kayıt büyük olduğu için renklendirme kapatıldı.', 'ui.days': 'gün', 'ui.none': 'kayıt yok',
 
-    'intro.h': 'Defter boş.', 'intro.p': 'Bir komut verin. Her yürütme aşağıdaki raya işlenir; policy kapısında duran bir çağrı rayı kırar.',
-    'entry.ph': 'komut…', 'entry.run': 'Çalıştır', 'entry.gates': 'Kapı şeridi',
-    'entry.hint': 'Enter çalıştırır · Shift+Enter satır',
+    'intro.h': 'SAP\'ta neyi öğrenmek istiyorsunuz?', 'intro.p': 'Sorunuzu kendi cümlenizle yazın. Yanıtın yanında hangi kaydın okunduğunu görür, kaydı açıp kontrol edebilirsiniz.',
+    'entry.ph': 'Sorunuzu yazın', 'entry.run': 'Sor',
+    'entry.hint': 'Enter gönderir, Shift+Enter yeni satır açar.', 'post.cached': 'önbellek',
 
-    'seed.1': 'MAT-1001 stok durumu nedir?',
-    'seed.2': '4500000012 numaralı siparişin faturası kesildi mi?',
-    'seed.3': 'MAT-1001 için tedarikçileri toplam maliyete göre karşılaştır',
-    'seed.4': 'Bloke tedarikçi faturalarını ve nedenlerini listele',
+    'g.POL': 'Yetki', 'g.CCH': 'Önbellek', 'g.EXE': 'SAP işlemi', 'g.DLP': 'Veri koruma', 'g.BUD': 'Boyut', 'g.AUD': 'Denetim kaydı',
+    'g.stopPol': 'Yetki adımında durdu; SAP\'a gidilmedi.',
+    'g.stopDlp': 'Veri koruma adımında durdu.',
+    'g.stopExe': 'SAP işlemi sırasında durdu.',
+    'g.notStarted': 'İşlem hiç başlamadı.',
+    'g.hit': 'Önbellekten geldi; SAP\'a yeniden gidilmedi.',
+    'g.trim': 'Sonuç büyük olduğu için kısaltıldı; tam kayıt saklandı.',
+    'g.pass': 'Bütün adımlardan geçti.',
 
-    'post.h': 'Oturum duruşu',
-    'post.mode': 'MOD', 'post.write': 'YAZMA', 'post.deny': 'POLICY REDDİ',
-    'post.review': 'İNCELEME BEKLEYEN', 'post.chain': 'DENETİM ZİNCİRİ',
-    'post.budget': 'TUR BÜTÇESİ', 'post.sap': 'SAP ÇAĞRISI', 'post.tools': 'TOOL',
-    'post.model': 'MODEL', 'post.turns': 'TUR',
-    'post.open': 'açık', 'post.locked': 'dry-run kilidi', 'post.cached': 'önbellek',
-    'post.na': '—',
+    'v.ok': 'Okundu', 'v.deny': 'İzin verilmedi', 'v.dataDeny': 'Veri koruması engelledi',
+    'v.timeout': 'Zaman aşımı', 'v.saturated': 'Sistem yoğun', 'v.unsupported': 'Bu sistemde yok',
+    'v.param': 'Eksik veya hatalı bilgi', 'v.sap': 'SAP reddetti', 'v.err': 'Hata',
+    'v.sign': 'Onay bekliyor', 'v.sim': 'Simüle edildi', 'v.written': 'SAP\'a yazıldı',
+    'v.reconciled': 'SAP\'ta doğrulandı', 'v.empty': 'Kayıt bulunamadı', 'v.review': 'Kontrol gerekiyor',
 
-    'g.POL': 'POL', 'g.CCH': 'CCH', 'g.EXE': 'EXE', 'g.DLP': 'DLP', 'g.BUD': 'BÜT', 'g.AUD': 'AUD',
-    'g.stopPol': '↑ ilk kapıda durdu · SAP\'a hiç gidilmedi',
-    'g.stopDlp': '↑ veri politikası kapısında durdu',
-    'g.stopExe': '↑ yürütmede durdu',
-    'g.notStarted': '↑ çağrı hiç başlamadı',
-    'g.hit': 'önbellek isabeti · SAP\'a gidilmedi',
-    'g.trim': 'bütçe kırptı · tam kayıt evidence\'ta',
-    'g.pass': 'altı kapıdan geçti',
-
-    'v.ok': 'TAMAM', 'v.deny': 'REDDEDİLDİ', 'v.dataDeny': 'VERİ POLİTİKASI',
-    'v.timeout': 'ZAMAN AŞIMI', 'v.saturated': 'DOYGUN', 'v.unsupported': 'DESTEKLENMİYOR',
-    'v.param': 'PARAMETRE', 'v.sap': 'SAP HATASI', 'v.err': 'HATA',
-    'v.sign': 'İMZA BEKLİYOR', 'v.sim': 'SİMÜLE', 'v.written': 'SAP\'A YAZILDI',
-    'v.reconciled': 'MUTABAKAT', 'v.empty': 'SONUÇ YOK', 'v.review': 'İNCELEME',
-
-    't.deny': 'Bu işlem policy tarafından durduruldu',
+    't.deny': 'Bu işleme izin verilmedi',
     't.dataDeny': 'İstenen alanlar veri politikası gereği döndürülemez',
-    't.timeout': 'Tool sözleşme süresini aştı',
-    't.timeoutWrite': 'Bu bir yazma tool\'u: zaman aşımı yazmanın YAPILMADIĞI anlamına gelmez. Tekrar göndermeyin; sap_reconcile_execution ile aynı idempotency_key üzerinden doğrulayın.',
-    't.saturated': 'Çok fazla tool çağrısı asılı durumda; yeni çağrı başlatılmadı',
+    't.timeout': 'İşlem süresini aştı',
+    't.timeoutWrite': 'Bu bir yazma işlemiydi. Zaman aşımı kaydın oluşmadığı anlamına gelmez: yeniden göndermeyin, önce belgenin SAP\'ta oluşup oluşmadığını kontrol edin.',
+    't.saturated': 'Sistem yoğun; işlem başlatılmadı',
     't.unsupported': 'Bağlı SAP sistemi bu yeteneği sunmuyor',
-    't.param': 'Tool geçersiz parametrelerle çağrıldı',
+    't.param': 'Bilgi eksik veya hatalı',
     't.sap': 'SAP işlemi reddetti',
     't.sign': 'Yazma için insan onayı gerekiyor',
-    't.sim': 'Policy ve onay geçti, SAP\'a yazma simüle edildi',
+    't.sim': 'Kontroller ve onay tamam; SAP\'a yazma simüle edildi',
     't.written': 'SAP\'a yazıldı ve okuma ile doğrulandı',
     't.empty': 'Eşleşen kayıt bulunamadı',
-    't.review': 'İnsan incelemesi gerekiyor',
-    't.reviewX': 'Bu turda sonucu kesin olmayan bir işlem var. SAP\'ta gerçekleşip gerçekleşmediğini doğrulamadan tekrarlamayın.',
-    't.denials': 'policy reddi bu turda',
-    't.direct': 'Model kullanılmadı',
-    't.directX': 'Bu yanıt doğrudan SAP verisinden üretildi; hiçbir veri model sağlayıcısına gönderilmedi.',
-    't.failed': 'İstek tamamlanamadı',
-    't.noStruct': 'Sonuç yapısal olarak çözülemedi; kırpılmış metin gösteriliyor.',
+    't.review': 'Bir kişinin kontrol etmesi gerekiyor',
+    't.reviewA': 'Yanıt SAP kayıtlarıyla desteklenemedi. Malzeme, sipariş veya fatura numarası ekleyip yeniden sorun.',
+    't.reviewX': 'Sonucu kesinleşmeyen bir işlem var. SAP\'ta gerçekleşip gerçekleşmediğini doğrulamadan tekrarlamayın.',
+    't.denials': 'işleme izin verilmedi',
+    't.directX': 'Bu metin doğrudan SAP kaydından üretildi; kayıt yapay zekâ modeline gönderilmedi.',
+    't.failed': 'Yanıt alınamadı',
+    't.noStruct': 'Sonuç tablo olarak çözülemedi; ham metin gösteriliyor.',
 
-    's.input': 'Girdi', 's.result': 'Sonuç', 's.fix': 'Ne yapmalı',
-    's.scopes': 'Eksik kapsamlar', 's.findings': 'Bulgular', 's.next': 'Sonraki adımlar',
-    's.warn': 'Uyarılar', 's.notes': 'Notlar', 's.evidence': 'Kanıt',
+    's.input': 'Sorgulanan bilgi', 's.result': 'Sonuç', 's.fix': 'Ne yapmalı',
+    's.scopes': 'Eksik yetkiler', 's.findings': 'Bulgular', 's.next': 'Sonraki adımlar',
+    's.warn': 'Uyarılar', 's.notes': 'Notlar', 's.evidence': 'Kaynak',
     's.schema': 'Beklenen şema', 's.approval': 'Onay', 's.diff': 'Değişiklik',
     's.artifacts': 'Üretilen dosyalar', 's.messages': 'Mesajlar',
     's.stages': 'Zincir', 's.gaps': 'Veri boşlukları', 's.assume': 'Varsayımlar',
     's.insights': 'Değerlendirme', 's.alerts': 'Uyarılar', 's.summary': 'Özet',
 
-    'e.source': 'kaynak', 'e.read': 'okuma', 'e.age': 'yaş', 'e.rows': 'kayıt',
-    'e.etag': 'etag', 'e.detail': 'detay', 'e.est': 'TAHMİN', 'e.trim': 'KIRPILDI',
+    'e.source': 'Kaynak', 'e.read': 'Okunma', 'e.age': 'Önbellekte', 'e.rows': 'kayıt',
+    'e.etag': 'etag', 'e.detail': 'Ayrıntı', 'e.est': 'Tahmin', 'e.trim': 'Kısaltıldı',
     'e.estX': 'gerçek SAP verisi değil',
-    'e.trimX': 'token bütçesine sığmadı; tam kayıt evidence store\'da',
+    'e.trimX': 'tam kayıt saklandı',
 
-    'tools.find': 'tool ara…', 'tools.all': 'tümü', 'tools.visible': 'görünür',
-    'tools.scopes': 'kapsam', 'tools.impact': 'etki', 'tools.budget': 'bütçe',
-    'tools.cache': 'önbellek', 'tools.approval': 'onay', 'tools.none': 'eşleşen tool yok',
-    'tools.timeout': 'zaman aşımı',
+    'tools.find': 'İş veya kod ara', 'tools.all': 'Tümü', 'tools.visible': 'iş sizin yetkinize açık',
+    'tools.scopes': 'Gereken yetki', 'tools.impact': 'Etki', 'tools.budget': 'Sınırlar',
+    'tools.cache': 'önbellek', 'tools.approval': 'onay gerekir', 'tools.none': 'Bu aramaya uyan iş yok.',
+    'tools.timeout': 'Zaman aşımı',
 
-    'health.note': 'Servis, model, SAP bağlantısı ve güvenlik duruşu.',
+    'health.note': 'Servis, model, SAP bağlantısı ve güvenlik ayarları.',
     'health.ready': 'Üretime hazır', 'health.blockers': 'Üretim engelleri',
-    'health.chain': 'Denetim zinciri', 'health.valid': 'geçerli', 'health.broken': 'BOZUK',
+    'health.chain': 'Denetim zinciri', 'health.valid': 'geçerli', 'health.broken': 'bozuk',
     'health.disabled': 'Kapalı tool\'lar',
 
-    'tel.note': 'Bu süreçteki token, tool ve policy sayaçları.',
-    'audit.note': 'Son denetim kayıtları ve hash zinciri.', 'audit.count': 'kayıt',
-    'logs.level': 'seviye', 'logs.follow': 'otomatik yenile',
-    'logs.masked': 'maskeleme açık', 'logs.unmasked': 'MASKELEME KAPALI',
+    'tel.note': 'Servis başladığından beri biriken sayaçlar.',
+    'audit.note': 'Kim, ne zaman, hangi işlemi yaptı. Kayıtlar birbirine zincirlenir; sonradan değiştirilen kayıt zinciri bozar.', 'audit.count': 'Kayıt sayısı',
+    'logs.level': 'Seviye', 'logs.follow': '5 saniyede bir yenile',
+    'logs.masked': 'Kişisel bilgiler gizleniyor', 'logs.unmasked': 'Kişisel bilgiler gizlenmiyor',
 
-    'mcp.note': 'Yerel MCP stdio sunucusu, yetkileri ve istemci bağlantısı.',
-    'mcp.test': 'Bağlantıyı test et', 'mcp.testing': 'Test ediliyor…',
+    'mcp.note': 'CertaOps\'u Claude Desktop, VS Code veya Cursor gibi uygulamalardan kullanmak için bağlantı bilgileri.',
+    'mcp.test': 'Bağlantıyı test et', 'mcp.testing': 'Test ediliyor',
     'mcp.copy': 'İstemci ayarını kopyala',
     'mcp.ready': 'MCP sunucusu hazır', 'mcp.missing': 'MCP paketi kurulu değil',
-    'mcp.channel': 'Kanal ayrımı',
-    'mcp.channelNote': 'Bu web arayüzü güvenli HTTP API üzerinden çalışır. MCP, harici istemciler için ayrı bir stdio kanalıdır.',
-    'mcp.safe': 'Salt-okunur MCP duruşu', 'mcp.write': 'MCP yazma tool\'ları görünür',
-    'mcp.safeNote': 'Bağlantı testi salt-okunur ve dry-run kilitleriyle çalışır; SAP tool çağrısı yapmaz.',
+    'mcp.channel': 'Bu ekrandan bağımsızdır',
+    'mcp.channelNote': 'Bu arayüz HTTP API ile çalışır. MCP, dış uygulamalar için ayrı bir bağlantıdır. Aşağıdaki ayar yerel (stdio) kullanım içindir; çok kullanıcılı HTTP kurulumu docs/MCP.md dosyasındadır.',
+    'mcp.safe': 'Yalnızca okuma açık', 'mcp.write': 'Yazma araçları dışarıya açık',
+    'mcp.safeNote': 'Bağlantı testi SAP\'a istek göndermez.',
     'mcp.identity': 'MCP kimliği', 'mcp.sap': 'SAP hedefi', 'mcp.security': 'Güvenlik',
-    'mcp.tools': 'Dışarı açılan tool\'lar', 'mcp.config': 'İstemci yapılandırması',
+    'mcp.tools': 'Dışarı açılan araçlar', 'mcp.config': 'İstemci yapılandırması',
     'mcp.notes': 'Sınırlar', 'mcp.probe': 'Son bağlantı testi',
-    'mcp.probeOk': 'Initialize + tools/list başarılı',
+    'mcp.probeOk': 'Bağlantı çalışıyor',
     'mcp.noSecrets': 'Bu yapılandırma parola, API anahtarı veya OAuth sırrı içermez.',
+
+    'gate.h': 'SAP kayıtlarınıza sorun',
+    'gate.show': 'Göster',
+    'gate.hide': 'Gizle',
+    'mode.simX': 'Gördüğünüz kayıtlar örnek veridir; gerçek SAP sisteminize bağlı değilsiniz.',
+    'mode.lockX': 'Yalnızca okuma ve taslak açık; SAP\'a kayıt yazılmaz.',
+    'mode.openX': 'Onaylanan talepler SAP\'a yazılır.',
+    'nav.g.watch': 'İzleme',
+    'nav.g.manage': 'Yönetim',
+    'ui.menu': 'Menü',
+    'ui.back': 'Geri',
+    'ui.stop': 'Durdur',
+    'ui.theme.auto': 'Tema: sistem',
+    'ui.theme.light': 'Tema: açık',
+    'ui.theme.dark': 'Tema: koyu',
+    'ui.tech': 'Teknik ayrıntılar',
+    'ui.stopped': 'Durduruldu. Sunucuda başlamış bir işlem sürüyor olabilir.',
+    'cfg.lead': 'Buradaki değişiklikler denetim kaydına işlenir. Riskli olanlar ikinci bir kişinin onayını bekler.',
+    'entry.label': 'Sorunuz',
+    'entry.deep': 'Kapsamlı inceleme',
+    'entry.deepHint': 'Birden çok alanı ayrı uzmanlarla okur ve rakamları kayıtlarla karşılaştırır. Birkaç dakika sürebilir.',
+    'work.chat': 'SAP kayıtları okunuyor',
+    'work.deep': 'Uzmanlar SAP kayıtlarını inceliyor',
+    'v.done': 'Tamamlandı',
+    'src.none': 'Bu yanıt için SAP kaydı okunmadı.',
+    'src.rows': 'kayıt',
+    'inv.unv': 'doğrulanmadı',
+    'inv.check': 'Rakam kontrolü',
+    'inv.checkS': '{n} ifadeden {k} tanesi kayıtta bulundu',
+    'inv.checkNone': 'Kontrol edilecek rakam veya belge yok',
+    'inv.note': 'Yanıttaki belge numarası, tarih ve tutarlar okunan kayıtlarda aranır. Bulunması cümlenin doğru yorumlandığını kanıtlamaz.',
+    'inv.sup': 'Kayıtta bulunanlar',
+    'inv.uns': 'Kayıtta bulunamayanlar',
+    'inv.fromQ': 'Yalnızca sorunuzda geçenler',
+    'inv.reviewX': 'Yanıtta kayıtlarla doğrulanamayan veya eksik kalan bölümler var. Kullanmadan önce kaynakları kontrol edin.',
+    'inv.tools': 'Okunan kaynaklar',
+    'inv.task': 'Görev',
+    'inv.busy': 'Devam eden bir incelemeniz var. Bitmesini bekleyip yeniden deneyin.',
+    'm.time': 'Süre',
+    'm.model': 'Model',
+    'm.tokens': 'Token (giriş / çıkış)',
+    'm.calls': 'Model çağrısı',
+    'm.id': 'İzleme numarası',
+    'm.areas': 'Alanlar',
+    's.gates': 'Geçtiği kontroller',
+    'tools.note': 'Asistanın sizin yetkinizle kullanabildiği işler. Yazma işleri ayrıca onay ister.',
+    'tools.area': 'Alan',
+    'tools.code': 'Araç kodu',
+    'tools.class': 'Veri sınıfı',
+    'health.runtime': 'Çalışma ortamı',
+    'tel.limits': 'Sınırlar',
+    'logs.note': 'Teknik sorun incelemesi için sunucu kayıtları.'
   },
 
   en: {
-    'gate.sub': 'Enter your access token to connect to the console.',
-    'gate.token': 'Access token', 'gate.ph': 'Bearer token', 'gate.go': 'Connect',
-    'gate.eye': 'Show/hide token',
-    'gate.note': 'The token is kept only in this tab\'s memory, cleared when the tab closes, and sent to the server only in the Authorization header.',
-    'gate.bad': 'Token is invalid or expired.',
-    'gate.scope': 'This token can open the console but lacks the required scopes.',
-    'gate.down': 'Cannot reach the service.',
+    'gate.sub': 'Every answer comes with the record it was read from. Enter your access key to start.',
+    'gate.token': 'Access key', 'gate.go': 'Sign in',
+    'gate.note': 'The key stays in this tab and is cleared when the tab closes. If you do not have one, ask your system administrator.',
+    'gate.bad': 'The key is invalid or has expired. Ask your system administrator for a new one.',
+    'gate.scope': 'This key is not allowed to use the interface. Contact your system administrator.',
+    'gate.wait': 'Too many attempts. Wait a minute and try again.',
+    'gate.down': 'The service cannot be reached. Check your connection and try again.',
 
-    'mode.wait': 'CONNECTING', 'mode.sim': 'SIMULATION', 'mode.live': 'LIVE SAP',
-    'mode.dry': 'DRY-RUN LOCK',
+    'mode.wait': 'Connecting', 'mode.sim': 'Simulation.', 'mode.live': 'Live SAP.',
 
-    'nav.ledger': 'ledger', 'nav.tools': 'tools', 'nav.health': 'health',
-    'nav.telemetry': 'telemetry', 'nav.audit': 'audit', 'nav.logs': 'logs',
-    'nav.mcp': 'mcp',
+    'nav.ledger': 'Assistant', 'nav.tools': 'What it can do', 'nav.health': 'System status',
+    'nav.telemetry': 'Usage', 'nav.audit': 'Audit trail', 'nav.logs': 'System log',
+    'nav.mcp': 'MCP connection',
 
-    'ui.lang': 'Language', 'ui.theme': 'Theme', 'ui.out': 'Sign out', 'ui.reload': 'Reload',
-    'ui.copy': 'Copy', 'ui.close': 'Close', 'ui.toEnd': 'To end',
+    'ui.lang': 'Language', 'ui.out': 'Sign out', 'ui.reload': 'Reload',
+    'ui.copy': 'Copy', 'ui.close': 'Close', 'ui.toEnd': 'Go to latest answer',
     'ui.copied': 'Copied to clipboard', 'ui.copyFail': 'Copy failed',
-    'ui.loading': 'Loading…', 'ui.failed': 'Failed to load',
-    'ui.toolToggle': 'Show/hide this tool\u2019s execution detail',
+    'ui.loading': 'Loading', 'ui.failed': 'Failed to load',
     'ui.forbidden': 'You are not authorized for this view.',
     'ui.yes': 'yes', 'ui.no': 'no', 'ui.unset': 'not evaluated',
     'ui.more': 'more', 'ui.rows': 'rows', 'ui.cols': 'cols', 'ui.full': 'Full record',
-    'ui.raw': 'Raw JSON',
-    'nav.settings': 'settings',
-    'cfg.title': 'Runtime settings',
+    'ui.raw': 'Raw data',
+    'nav.settings': 'Settings',
     'cfg.apply': 'Apply',
     'cfg.saved': 'Saved',
-    'cfg.restart': 'on restart',
+    'cfg.restart': 'takes effect after restart',
     'cfg.overridden': 'overridden',
-    'cfg.consequential': 'consequential',
+    'cfg.consequential': 'needs a second approval',
     'cfg.consequentialNote': 'Affects the real SAP write gate or a protection layer; requires a second identity to approve.',
-    'cfg.envPinned': 'pinned by env',
+    'cfg.envPinned': 'fixed on the server',
     'cfg.envPinnedNote': 'This setting comes from a shell/container environment variable. The environment always beats the UI; change the deployment definition instead.',
     'cfg.noScope': 'no permission',
     'cfg.noScopeNote': 'Changing this requires the platform.config scope.',
@@ -231,99 +264,138 @@ var I18N = {
     'ui.clipped': '{n} characters hidden',
     'ui.bigJson': 'Syntax colouring is off because this record is large.', 'ui.days': 'd', 'ui.none': 'no entries',
 
-    'intro.h': 'The ledger is empty.', 'intro.p': 'Issue a command. Every execution is written to the rail below; a call stopped at the policy gate breaks the rail.',
-    'entry.ph': 'command…', 'entry.run': 'Run', 'entry.gates': 'Gate strip',
-    'entry.hint': 'Enter runs · Shift+Enter newline',
+    'intro.h': 'What do you want to know from SAP?', 'intro.p': 'Ask in your own words. Next to the answer you see which record was read, and you can open it to check.',
+    'entry.ph': 'Type your question', 'entry.run': 'Ask',
+    'entry.hint': 'Enter sends, Shift+Enter adds a line.', 'post.cached': 'cached',
 
-    'seed.1': 'What is the stock position of MAT-1001?',
-    'seed.2': 'Has purchase order 4500000012 been invoiced?',
-    'seed.3': 'Compare vendors for MAT-1001 by total cost of ownership',
-    'seed.4': 'List blocked supplier invoices and the reason for each',
+    'g.POL': 'Permission', 'g.CCH': 'Cache', 'g.EXE': 'SAP operation', 'g.DLP': 'Data protection', 'g.BUD': 'Size', 'g.AUD': 'Audit trail',
+    'g.stopPol': 'Stopped at the permission check; SAP was not contacted.',
+    'g.stopDlp': 'Stopped at the data protection check.',
+    'g.stopExe': 'Stopped during the SAP operation.',
+    'g.notStarted': 'The operation never started.',
+    'g.hit': 'Served from cache; SAP was not contacted again.',
+    'g.trim': 'The result was large and was shortened; the full record is stored.',
+    'g.pass': 'Passed every check.',
 
-    'post.h': 'Session posture',
-    'post.mode': 'MODE', 'post.write': 'WRITES', 'post.deny': 'POLICY DENIALS',
-    'post.review': 'AWAITING REVIEW', 'post.chain': 'AUDIT CHAIN',
-    'post.budget': 'TURN BUDGET', 'post.sap': 'SAP CALLS', 'post.tools': 'TOOLS',
-    'post.model': 'MODEL', 'post.turns': 'TURNS',
-    'post.open': 'open', 'post.locked': 'dry-run lock', 'post.cached': 'cached',
-    'post.na': '—',
+    'v.ok': 'Read', 'v.deny': 'Not permitted', 'v.dataDeny': 'Blocked by data protection',
+    'v.timeout': 'Timed out', 'v.saturated': 'System busy', 'v.unsupported': 'Not available here',
+    'v.param': 'Missing or invalid input', 'v.sap': 'Rejected by SAP', 'v.err': 'Error',
+    'v.sign': 'Awaiting approval', 'v.sim': 'Simulated', 'v.written': 'Written to SAP',
+    'v.reconciled': 'Confirmed in SAP', 'v.empty': 'No record found', 'v.review': 'Needs checking',
 
-    'g.POL': 'POL', 'g.CCH': 'CCH', 'g.EXE': 'EXE', 'g.DLP': 'DLP', 'g.BUD': 'BUD', 'g.AUD': 'AUD',
-    'g.stopPol': '↑ stopped at the first gate · never reached SAP',
-    'g.stopDlp': '↑ stopped at the data-policy gate',
-    'g.stopExe': '↑ stopped during execution',
-    'g.notStarted': '↑ the call never started',
-    'g.hit': 'cache hit · never reached SAP',
-    'g.trim': 'budget trimmed · full record in evidence',
-    'g.pass': 'passed all six gates',
-
-    'v.ok': 'OK', 'v.deny': 'DENIED', 'v.dataDeny': 'DATA POLICY',
-    'v.timeout': 'TIMEOUT', 'v.saturated': 'SATURATED', 'v.unsupported': 'UNSUPPORTED',
-    'v.param': 'PARAMETER', 'v.sap': 'SAP ERROR', 'v.err': 'ERROR',
-    'v.sign': 'AWAITING SIGNATURE', 'v.sim': 'SIMULATED', 'v.written': 'WRITTEN TO SAP',
-    'v.reconciled': 'RECONCILED', 'v.empty': 'NO RESULT', 'v.review': 'REVIEW',
-
-    't.deny': 'This operation was stopped by policy',
+    't.deny': 'This operation was not permitted',
     't.dataDeny': 'The requested fields cannot be returned under the data policy',
-    't.timeout': 'The tool exceeded its contract timeout',
-    't.timeoutWrite': 'This is a write tool: a timeout does NOT mean the write did not happen. Do not resubmit; verify with sap_reconcile_execution using the same idempotency_key.',
-    't.saturated': 'Too many tool calls are still hanging; no new call was started',
+    't.timeout': 'The operation took too long',
+    't.timeoutWrite': 'This was a write operation. A timeout does not mean the record was not created: do not resubmit, first check whether the document exists in SAP.',
+    't.saturated': 'The system is busy; the operation was not started',
     't.unsupported': 'The connected SAP system does not offer this capability',
-    't.param': 'The tool was called with invalid parameters',
+    't.param': 'Input is missing or invalid',
     't.sap': 'SAP rejected the operation',
     't.sign': 'Human approval is required before writing',
-    't.sim': 'Policy and approval passed; the SAP write was simulated',
+    't.sim': 'Checks and approval passed; the SAP write was simulated',
     't.written': 'Written to SAP and verified by read-back',
     't.empty': 'No matching records found',
-    't.review': 'Human review required',
-    't.reviewX': 'This turn contains an operation with an uncertain outcome. Do not repeat it before verifying whether it landed in SAP.',
-    't.denials': 'policy denials this turn',
-    't.direct': 'No model used',
-    't.directX': 'This answer came straight from SAP data; nothing was sent to the model provider.',
-    't.failed': 'The request could not be completed',
-    't.noStruct': 'The result could not be parsed structurally; showing truncated text.',
+    't.review': 'A person needs to check this',
+    't.reviewA': 'The answer could not be backed by SAP records. Add a material, order or invoice number and ask again.',
+    't.reviewX': 'One operation has an uncertain outcome. Do not repeat it before confirming whether it happened in SAP.',
+    't.denials': 'operations were not permitted',
+    't.directX': 'This text was produced directly from the SAP record; the record was not sent to the AI model.',
+    't.failed': 'No answer received',
+    't.noStruct': 'The result could not be shown as a table; raw text is shown.',
 
-    's.input': 'Input', 's.result': 'Result', 's.fix': 'What to do',
-    's.scopes': 'Missing scopes', 's.findings': 'Findings', 's.next': 'Next steps',
-    's.warn': 'Warnings', 's.notes': 'Notes', 's.evidence': 'Evidence',
+    's.input': 'Queried input', 's.result': 'Result', 's.fix': 'What to do',
+    's.scopes': 'Missing permissions', 's.findings': 'Findings', 's.next': 'Next steps',
+    's.warn': 'Warnings', 's.notes': 'Notes', 's.evidence': 'Source',
     's.schema': 'Expected schema', 's.approval': 'Approval', 's.diff': 'Change',
     's.artifacts': 'Generated files', 's.messages': 'Messages',
     's.stages': 'Chain', 's.gaps': 'Data gaps', 's.assume': 'Assumptions',
     's.insights': 'Assessment', 's.alerts': 'Alerts', 's.summary': 'Summary',
 
-    'e.source': 'source', 'e.read': 'read', 'e.age': 'age', 'e.rows': 'records',
-    'e.etag': 'etag', 'e.detail': 'detail', 'e.est': 'ESTIMATED', 'e.trim': 'TRUNCATED',
+    'e.source': 'Source', 'e.read': 'Read', 'e.age': 'In cache', 'e.rows': 'records',
+    'e.etag': 'etag', 'e.detail': 'Detail', 'e.est': 'Estimate', 'e.trim': 'Shortened',
     'e.estX': 'not real SAP data',
-    'e.trimX': 'exceeded the token budget; full record in the evidence store',
+    'e.trimX': 'full record stored',
 
-    'tools.find': 'search tools…', 'tools.all': 'all', 'tools.visible': 'visible',
-    'tools.scopes': 'scopes', 'tools.impact': 'impact', 'tools.budget': 'budget',
-    'tools.cache': 'cache', 'tools.approval': 'approval', 'tools.none': 'no matching tools',
-    'tools.timeout': 'timeout',
+    'tools.find': 'Search by task or code', 'tools.all': 'All', 'tools.visible': 'tasks are open to you',
+    'tools.scopes': 'Required permission', 'tools.impact': 'Effect', 'tools.budget': 'Limits',
+    'tools.cache': 'cache', 'tools.approval': 'needs approval', 'tools.none': 'Nothing matches this search.',
+    'tools.timeout': 'Timeout',
 
-    'health.note': 'Service, model, SAP connection and security posture.',
+    'health.note': 'Service, model, SAP connection and security settings.',
     'health.ready': 'Production ready', 'health.blockers': 'Production blockers',
-    'health.chain': 'Audit chain', 'health.valid': 'valid', 'health.broken': 'BROKEN',
+    'health.chain': 'Audit chain', 'health.valid': 'valid', 'health.broken': 'broken',
     'health.disabled': 'Disabled tools',
 
-    'tel.note': 'Token, tool and policy counters for this process.',
-    'audit.note': 'Recent audit entries and the hash chain.', 'audit.count': 'entries',
-    'logs.level': 'level', 'logs.follow': 'auto refresh',
-    'logs.masked': 'masking on', 'logs.unmasked': 'MASKING OFF',
+    'tel.note': 'Counters since the service started.',
+    'audit.note': 'Who did what, and when. Records are chained; changing one later breaks the chain.', 'audit.count': 'Records',
+    'logs.level': 'Level', 'logs.follow': 'Refresh every 5 seconds',
+    'logs.masked': 'Personal data is hidden', 'logs.unmasked': 'Personal data is not hidden',
 
-    'mcp.note': 'Local MCP stdio server, permissions and client connection.',
-    'mcp.test': 'Test connection', 'mcp.testing': 'Testing…',
+    'mcp.note': 'Connection details for using CertaOps from Claude Desktop, VS Code or Cursor.',
+    'mcp.test': 'Test connection', 'mcp.testing': 'Testing',
     'mcp.copy': 'Copy client config',
     'mcp.ready': 'MCP server is ready', 'mcp.missing': 'MCP package is not installed',
-    'mcp.channel': 'Channel separation',
-    'mcp.channelNote': 'This web UI uses the authenticated HTTP API. MCP is a separate stdio channel for external clients.',
-    'mcp.safe': 'Read-only MCP posture', 'mcp.write': 'MCP write tools are exposed',
-    'mcp.safeNote': 'The connection test forces read-only and dry-run locks and makes no SAP tool call.',
+    'mcp.channel': 'Separate from this screen',
+    'mcp.channelNote': 'This interface uses the HTTP API. MCP is a separate connection for external applications. The setting below is for local (stdio) use; multi-user HTTP setup is described in docs/MCP.md.',
+    'mcp.safe': 'Read-only', 'mcp.write': 'Write tools are exposed',
+    'mcp.safeNote': 'The connection test sends no request to SAP.',
     'mcp.identity': 'MCP identity', 'mcp.sap': 'SAP target', 'mcp.security': 'Security',
     'mcp.tools': 'Exposed tools', 'mcp.config': 'Client configuration',
     'mcp.notes': 'Boundaries', 'mcp.probe': 'Latest connection test',
-    'mcp.probeOk': 'Initialize + tools/list succeeded',
+    'mcp.probeOk': 'The connection works',
     'mcp.noSecrets': 'This configuration contains no password, API key or OAuth secret.',
+
+    'gate.h': 'Ask your SAP records',
+    'gate.show': 'Show',
+    'gate.hide': 'Hide',
+    'mode.simX': 'The records you see are sample data; you are not connected to your real SAP system.',
+    'mode.lockX': 'Only reading and drafts are open; nothing is written to SAP.',
+    'mode.openX': 'Approved requests are written to SAP.',
+    'nav.g.watch': 'Monitoring',
+    'nav.g.manage': 'Administration',
+    'ui.menu': 'Menu',
+    'ui.back': 'Back',
+    'ui.stop': 'Stop',
+    'ui.theme.auto': 'Theme: system',
+    'ui.theme.light': 'Theme: light',
+    'ui.theme.dark': 'Theme: dark',
+    'ui.tech': 'Technical details',
+    'ui.stopped': 'Stopped. An operation that already started on the server may still be running.',
+    'cfg.lead': 'Changes made here are written to the audit trail. Risky ones wait for a second person to approve.',
+    'entry.label': 'Your question',
+    'entry.deep': 'In-depth investigation',
+    'entry.deepHint': 'Separate specialists read several areas and check figures against the records. This can take a few minutes.',
+    'work.chat': 'Reading SAP records',
+    'work.deep': 'Specialists are examining SAP records',
+    'v.done': 'Done',
+    'src.none': 'No SAP record was read for this answer.',
+    'src.rows': 'records',
+    'inv.unv': 'unverified',
+    'inv.check': 'Figure check',
+    'inv.checkS': '{k} of {n} statements found in the records',
+    'inv.checkNone': 'No figures or documents to check',
+    'inv.note': 'Document numbers, dates and amounts in the answer are looked up in the records that were read. Finding a value does not prove the sentence interprets it correctly.',
+    'inv.sup': 'Found in the records',
+    'inv.uns': 'Not found in the records',
+    'inv.fromQ': 'Only present in your question',
+    'inv.reviewX': 'Parts of this answer are incomplete or could not be confirmed against the records. Check the sources before using it.',
+    'inv.tools': 'Sources read',
+    'inv.task': 'Task',
+    'inv.busy': 'You already have an investigation running. Wait for it to finish and try again.',
+    'm.time': 'Duration',
+    'm.model': 'Model',
+    'm.tokens': 'Tokens (in / out)',
+    'm.calls': 'Model calls',
+    'm.id': 'Tracking number',
+    'm.areas': 'Areas',
+    's.gates': 'Checks it went through',
+    'tools.note': 'What the assistant can do with your permissions. Write operations also need approval.',
+    'tools.area': 'Area',
+    'tools.code': 'Tool code',
+    'tools.class': 'Data class',
+    'health.runtime': 'Runtime',
+    'tel.limits': 'Limits',
+    'logs.note': 'Server records for investigating technical problems.'
   }
 };
 
@@ -424,6 +496,39 @@ var FIELD = {
     service_manifest: 'Servis listesi', detail_hint: 'Detay ipucu', probe: 'Sonda',
     connection: 'Bağlantı', received_status: 'Alınan durum', sap_record: 'SAP kaydı',
     created_files: 'Üretilen dosyalar', source_references: 'Kaynak referansları',
+    requested_count: 'İstenen kayıt',
+    evaluated_count: 'Değerlendirilen kayıt',
+    material_ids: 'Malzemeler',
+    mode: 'Çalışma şekli',
+    app_env: 'Ortam',
+    auth_mode: 'Kimlik doğrulama',
+    session_backend: 'Oturum deposu',
+    approval_gateway: 'Onay yöntemi',
+    dry_run: 'Deneme modu (yazmaz)',
+    registered_tools: 'Araç sayısı',
+    domains: 'Alan sayısı',
+    architecture: 'Mimari',
+    runtime_scope: 'Çalışma kapsamı',
+    runtime_count: 'Çalışma ortamı sayısı',
+    subject: 'Kullanıcı',
+    roles: 'Roller',
+    read_only: 'Yalnızca okuma',
+    mcp_write_flag: 'Yazma ayarı',
+    write_tools_exposed: 'Yazma araçları açık',
+    secrets_in_response: 'Yanıtta sır var',
+    probe_forces_read_only: 'Test yalnızca okur',
+    recorded_at: 'Kayıt zamanı',
+    event: 'Olay',
+    outcome: 'Sonuç',
+    actor: 'Kullanıcı',
+    detail: 'Ayrıntı',
+    channel: 'Kanal',
+    seq: 'Sıra',
+    entry_hash: 'Kayıt özeti',
+    prev_hash: 'Önceki kaydın özeti',
+    execution_id: 'İşlem numarası',
+    correlation_id: 'İzleme numarası',
+    overdue_supply: 'Tarihi geçmiş arz',
   },
   en: {
     next_step: 'Next step', approval_instruction: 'Approval instruction',
@@ -514,6 +619,11 @@ var FIELD = {
     service_manifest: 'Service manifest', detail_hint: 'Detail hint', probe: 'Probe',
     connection: 'Connection', received_status: 'Received status', sap_record: 'SAP record',
     created_files: 'Created files', source_references: 'Source references',
+    material_ids: 'Materials',
+    dry_run: 'Dry run (no writes)',
+    recorded_at: 'Recorded',
+    prev_hash: 'Previous hash',
+    correlation_id: 'Tracking number',
   }
 };
 
@@ -524,6 +634,98 @@ function label(key) {
   // Bilinmeyen anahtar: okunur hale getirilir, anlamı uydurulmaz.
   return String(key).replace(/_/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); });
 }
+
+/* Araç kodu değil, işin adı. Haritada olmayan araç okunur hale getirilir. */
+var TOOL_NAME = {
+  tr: {
+    sap_connection_health: 'SAP bağlantısı', sap_explain_authorization_failure: 'SAP yetki hatası',
+    sap_material_360: 'Malzeme özeti', sap_search_materials: 'Malzeme araması',
+    sap_invoice_block_explain: 'Fatura blokaj nedeni', sap_supplier_invoice_status: 'Tedarikçi faturaları',
+    sap_document_flow: 'Belge akışı', sap_purchase_order_360: 'Sipariş özeti',
+    sap_mrp_shortage_explain: 'Eksik malzemenin kaynağı', sap_stock_overview: 'Stok durumu',
+    get_evidence: 'Saklanan kayıt', sap_discover_capabilities: 'SAP servisleri',
+    sap_get_execution_audit: 'İşlem geçmişi', sap_list_domains: 'Çalışma alanları',
+    sap_reconcile_execution: 'Yazma sonucunun kontrolü', sap_compare_vendors: 'Tedarikçi karşılaştırması',
+    sap_supplier_score_360: 'Tedarikçi puanı', sap_track_purchase_orders: 'Açık siparişler',
+    sap_pr_prepare: 'Satınalma talebi taslağı', sap_pr_submit: 'Satınalma talebini SAP\'a yazma',
+    sap_generate_report: 'Rapor dosyası'
+  },
+  en: {
+    sap_connection_health: 'SAP connection', sap_explain_authorization_failure: 'SAP permission error',
+    sap_material_360: 'Material summary', sap_search_materials: 'Material search',
+    sap_invoice_block_explain: 'Invoice block reason', sap_supplier_invoice_status: 'Supplier invoices',
+    sap_document_flow: 'Document flow', sap_purchase_order_360: 'Order summary',
+    sap_mrp_shortage_explain: 'Source of a shortage', sap_stock_overview: 'Stock position',
+    get_evidence: 'Stored record', sap_discover_capabilities: 'SAP services',
+    sap_get_execution_audit: 'Execution history', sap_list_domains: 'Work areas',
+    sap_reconcile_execution: 'Write outcome check', sap_compare_vendors: 'Supplier comparison',
+    sap_supplier_score_360: 'Supplier score', sap_track_purchase_orders: 'Open orders',
+    sap_pr_prepare: 'Purchase requisition draft', sap_pr_submit: 'Write requisition to SAP',
+    sap_generate_report: 'Report file'
+  }
+};
+var TOOL_DESC = {
+  tr: {
+    sap_connection_health: 'SAP\'a ulaşılıp ulaşılamadığını ve gecikmeyi kontrol eder.',
+    sap_explain_authorization_failure: 'SAP\'ın verdiği yetki hatasını eksik rol ve yetkiyle açıklar.',
+    sap_material_360: 'Bir malzemenin ana verisini, planlama bilgilerini ve fiyatını tek yerde gösterir.',
+    sap_search_materials: 'Malzemeyi adıyla, grubuyla veya numarasıyla bulur.',
+    sap_invoice_block_explain: 'Faturanın neden bloke olduğunu kalem bazında fiyat ve miktar farkıyla açıklar.',
+    sap_supplier_invoice_status: 'Faturanın kayıtlı, bloke veya ödenmiş olduğunu gösterir.',
+    sap_document_flow: 'Talep, sipariş, mal girişi ve faturayı tek zincirde gösterir.',
+    sap_purchase_order_360: 'Bir siparişin kalemlerini, teslimatlarını ve faturalarını gösterir.',
+    sap_mrp_shortage_explain: 'Eksiğin hangi talep veya gecikmeden doğduğunu gösterir.',
+    sap_stock_overview: 'Serbest, rezerve ve yoldaki stoğu emniyet stoğuyla karşılaştırır.',
+    get_evidence: 'Yanıta sığmayan sonucun tamamını getirir.',
+    sap_discover_capabilities: 'Bağlı SAP sisteminde hangi servislerin açık olduğunu gösterir.',
+    sap_get_execution_audit: 'Bir işlemin onayını, SAP çağrısını ve doğrulamasını gösterir.',
+    sap_list_domains: 'Asistanın hangi SAP alanlarını kapsadığını listeler.',
+    sap_reconcile_execution: 'Yarım kalan bir yazmanın SAP\'ta oluşup oluşmadığını kontrol eder.',
+    sap_compare_vendors: 'Tedarikçileri fiyat, lojistik, kalite ve gecikme dahil toplam maliyetle karşılaştırır.',
+    sap_supplier_score_360: 'Tedarikçinin fiyat, teslimat ve kalite performansını gösterir.',
+    sap_track_purchase_orders: 'Açık siparişleri ve teslimat gecikmelerini listeler.',
+    sap_pr_prepare: 'Talebi fiyatlandırıp kontrol eder. SAP\'a yazmaz.',
+    sap_pr_submit: 'Onaylanmış talebi SAP\'ta oluşturur.',
+    sap_generate_report: 'Sonuçları kaynaklarıyla Excel veya Markdown dosyasına aktarır.'
+  },
+  en: {
+    sap_connection_health: 'Checks whether SAP can be reached and how fast it responds.',
+    sap_explain_authorization_failure: 'Explains an SAP permission error by the missing role or authorization.',
+    sap_material_360: 'Shows master data, planning data and price of one material.',
+    sap_search_materials: 'Finds a material by name, group or number.',
+    sap_invoice_block_explain: 'Explains per item which price or quantity difference blocked an invoice.',
+    sap_supplier_invoice_status: 'Shows whether an invoice is posted, blocked or paid.',
+    sap_document_flow: 'Shows requisition, order, goods receipt and invoice as one chain.',
+    sap_purchase_order_360: 'Shows the items, deliveries and invoices of one order.',
+    sap_mrp_shortage_explain: 'Shows which demand or delay causes a shortage.',
+    sap_stock_overview: 'Compares free, reserved and incoming stock with the safety stock.',
+    get_evidence: 'Fetches the full version of a shortened result.',
+    sap_discover_capabilities: 'Shows which services are active in the connected SAP system.',
+    sap_get_execution_audit: 'Shows approval, SAP call and verification of an operation.',
+    sap_list_domains: 'Lists the SAP areas the assistant covers.',
+    sap_reconcile_execution: 'Checks whether an interrupted write was created in SAP.',
+    sap_compare_vendors: 'Compares suppliers by total cost, including logistics, quality and delay.',
+    sap_supplier_score_360: 'Shows price, delivery and quality performance of a supplier.',
+    sap_track_purchase_orders: 'Lists open orders and delivery delays.',
+    sap_pr_prepare: 'Prices and checks a requisition. Writes nothing to SAP.',
+    sap_pr_submit: 'Creates an approved requisition in SAP.',
+    sap_generate_report: 'Exports results with their sources to Excel or Markdown.'
+  }
+};
+var AREA = {
+  tr: { diagnostics: 'Bağlantı', master_data: 'Malzeme', p2p_finance: 'Fatura', p2p_flow: 'Belge akışı',
+        planning: 'Planlama', platform: 'Platform', procurement_read: 'Satınalma', procurement_write: 'Talep oluşturma',
+        reporting: 'Raporlama', finance: 'Finans', supply_chain: 'Tedarik zinciri' },
+  en: { diagnostics: 'Connection', master_data: 'Materials', p2p_finance: 'Invoices', p2p_flow: 'Document flow',
+        planning: 'Planning', platform: 'Platform', procurement_read: 'Purchasing', procurement_write: 'Requisitions',
+        reporting: 'Reporting', finance: 'Finance', supply_chain: 'Supply chain' }
+};
+function readable(code) {
+  return String(code).replace(/^sap_/, '').replace(/_/g, ' ')
+    .replace(/^./, function (c) { return c.toUpperCase(); });
+}
+function toolName(code) { return TOOL_NAME[LANG][code] || readable(code); }
+function areaName(code) { return AREA[LANG][code] || readable(code); }
 
 /* ==========================================================================
    2. DOM
@@ -1053,8 +1255,12 @@ function tableOf(rows, ctx) {
     });
 
     // Satırın tamamı — gizli sütunlar dahil — panelde açılır.
-    tr.addEventListener('click', function () {
-      openSheet(ctx.title || t('s.result'), row, t('ui.full'));
+    var ac = function () { openSheet(ctx.title || t('s.result'), row); };
+    tr.tabIndex = 0;
+    tr.addEventListener('click', ac);
+    tr.addEventListener('keydown', function (e) {
+      // Varsayılan engellenmezse aynı tuş, odağı alan "Kapat" düğmesine de basar.
+      if (e.key === 'Enter') { e.preventDefault(); ac(); }
     });
     tbody.appendChild(tr);
   });
@@ -1188,8 +1394,7 @@ var state = {
   token: '', config: null, session: null, busy: false, view: 'ledger',
   tools: null, toolByName: {}, toolFilter: 'all', toolQuery: '',
   mcp: null, mcpProbe: null,
-  logTimer: null, abort: null, turns: 0,
-  stat: { denials: 0, reviews: 0, sapCalls: 0, tokens: 0, budget: 0, cached: 0, model: '' }
+  logTimer: null, abort: null
 };
 var K_TOKEN = 'certaops.session.token', K_LANG = 'certaops.lang', K_THEME = 'certaops.theme';
 
@@ -1274,16 +1479,14 @@ function deriveGates(payload, isError) {
 }
 
 function gateStrip(g) {
-  var row = el('div', 'gate-row');
-  var gates = el('div', 'gates');
+  var box = el('div'), gates = el('div', 'gates');
   GATES.forEach(function (name, i) {
     var cell = el('div', 'g');
     cell.setAttribute('data-s', g.s[i]);
-    add(cell, el('i', 'g-bar'), el('span', 'g-l', t('g.' + name)));
+    add(cell, el('i', 'g-bar'), el('span', null, t('g.' + name)));
     gates.appendChild(cell);
   });
-  add(row, gates, el('span', 'g-note ' + g.tone, g.note));
-  return row;
+  return add(box, gates, el('p', 'g-note ' + g.tone, g.note));
 }
 
 /* ==========================================================================
@@ -1293,7 +1496,7 @@ function classify(p, isError) {
   var code = (p && p.denial_code) || '';
   var meta = (p && isObj(p._meta)) ? p._meta : {};
   var flags = [];
-  if (meta.cached) flags.push({ txt: t('post.cached').toUpperCase(), cls: 'v-info' });
+  if (meta.cached) flags.push({ txt: t('post.cached'), cls: 'v-info' });
   if (meta.truncated) flags.push({ txt: t('e.trim'), cls: 'v-review' });
   if (p && p.evidence && p.evidence.estimated) flags.push({ txt: t('e.est'), cls: 'v-review' });
   if (p && p.needs_review) flags.push({ txt: t('v.review'), cls: 'v-deny' });
@@ -1324,8 +1527,9 @@ function classify(p, isError) {
 
   var emptyKeys = ['chain', 'results', 'materials', 'invoices', 'shortages', 'orders',
                    'candidates', 'entries', 'items', 'steps', 'wbs_elements', 'timeline'];
-  var isEmpty = emptyKeys.some(function (k) { return Array.isArray(p[k]) && p[k].length === 0; });
-  if (isEmpty) return mk('empty', '○', t('v.empty'), 'v-mute', t('t.empty'));
+  // `shortages: []` iyi haberdir: yanında dolu bir liste varken "kayıt yok" denmez.
+  var lists = emptyKeys.filter(function (k) { return Array.isArray(p[k]); });
+  if (lists.length && lists.every(function (k) { return !p[k].length; })) return mk('empty', '○', t('v.empty'), 'v-mute', t('t.empty'));
 
   return mk('ok', '●', t('v.ok'), 'v-ok', '');
 }
@@ -1387,67 +1591,8 @@ function figureRow(figs) {
 }
 
 /* ==========================================================================
-   8. YÜRÜTME İSTASYONU
+   8. KAYNAK AYRINTISI
    ========================================================================== */
-function stationHead(call, info, spec) {
-  var head = el('button', 'ex-head');
-  head.type = 'button';
-
-  if (spec && spec.risk_tier) {
-    var n = el('span', 'notch');
-    n.setAttribute('data-t', spec.risk_tier);
-    n.setAttribute('aria-hidden', 'true');
-    for (var i = 0; i < 5; i++) n.appendChild(el('i'));
-    head.appendChild(n);
-    var tr = el('span', 'tier', spec.risk_tier);
-    tr.setAttribute('data-t', spec.risk_tier);
-    head.appendChild(tr);
-  }
-  head.appendChild(el('span', 'ex-tool', call.name));
-  head.appendChild(el('span', 'ex-gist', gistOf(call, info)));
-  head.appendChild(el('span', 'verdict ' + info.vcls, info.verdict));
-  info.flags.forEach(function (f) { head.appendChild(el('span', 'verdict ' + f.cls, f.txt)); });
-  head.appendChild(el('span', 'ex-fold'));
-  return head;
-}
-
-/** Başlık satırındaki tek cümlelik özet. */
-function gistOf(call, info) {
-  var p = call.result_json;
-  if (!p) return String(call.result_preview || '').replace(/\s+/g, ' ').slice(0, 80);
-  if (p.error) return errorText(p.error).replace(/\s+/g, ' ').slice(0, 90);
-  if (p.interpretation) return String(p.interpretation).replace(/\s+/g, ' ').slice(0, 90);
-  if (p.conclusion) return String(p.conclusion).replace(/\s+/g, ' ').slice(0, 90);
-
-  var bits = [];
-  var meta = isObj(p._meta) ? p._meta : {};
-  if (typeof p.total_value === 'number') {
-    bits.push(textOf('total_value', p.total_value, { kind: 'money', currency: guessCurrency(p) }));
-  }
-  ['item_count', 'order_count', 'result_count', 'invoice_count', 'shortage_count',
-   'wbs_count'].forEach(function (k) {
-    if (typeof p[k] === 'number' && bits.length < 3) {
-      bits.push(label(k).toLowerCase() + ' ' + num(p[k]));
-    }
-  });
-  if (typeof meta.returned_count === 'number' && bits.length < 3) {
-    bits.push((meta.total_count && meta.total_count !== meta.returned_count
-      ? meta.returned_count + '/' + meta.total_count : String(meta.returned_count))
-      + ' ' + t('e.rows'));
-  }
-  if (bits.length) return bits.join(' · ');
-  var keys = Object.keys(p);
-  for (var i = 0; i < keys.length; i++) {
-    var k = keys[i], v = p[k];
-    if (HANDLED[k] || isEmptyish(v) || typeof v === 'object') continue;
-    // Diğer bütün dönüşler kırpıyor; bu da kırpmalı. Kırpmadığı sürece
-    // tek bir SAP alanı başlık satırına megabaytlarca metin koyabiliyordu.
-    return kirp(label(k) + ': ' + textOf(k, v, { currency: p.currency }),
-                OZET_TAVANI)[0];
-  }
-  return info.title || '';
-}
-
 function stationBody(call, info) {
   var p = call.result_json;
   var box = el('div', 'ex-body');
@@ -1465,9 +1610,6 @@ function stationBody(call, info) {
   }
 
   var cur = p.currency || '';
-
-  /* 1 · Kapı şeridi */
-  box.appendChild(gateStrip(deriveGates(p, call.is_error)));
 
   /* 2 · Başlık bandı */
   if (info.title) {
@@ -1523,7 +1665,7 @@ function stationBody(call, info) {
 
   /* 6 · Zincir aşamaları */
   if (Array.isArray(p.stages) && p.stages.length) {
-    box.appendChild(section(t('s.stages'), tableOf(p.stages, { currency: cur, title: call.name })));
+    box.appendChild(section(t('s.stages'), tableOf(p.stages, { currency: cur, title: toolName(call.name) })));
   }
 
   /* 7 · Bulgular */
@@ -1565,7 +1707,7 @@ function stationBody(call, info) {
   blocks.forEach(function (b) {
     var node = b[2] === 'longtext'
       ? proseNode(b[1], label(b[0]))
-      : valueNode(b[0], b[1], { currency: cur, title: call.name }, 0);
+      : valueNode(b[0], b[1], { currency: cur, title: toolName(call.name) }, 0);
     box.appendChild(section(label(b[0]), node));
   });
 
@@ -1584,9 +1726,10 @@ function stationBody(call, info) {
   if (Array.isArray(p.notes) && p.notes.length) box.appendChild(section(t('s.notes'), bullets(p.notes)));
   if (p.expected_schema) box.appendChild(section(t('s.schema'), jsonOf(p.expected_schema)));
 
-  /* 11 · Kanıt */
+  /* 11 · Kaynak ve geçtiği kontroller */
   var ev = evidenceOf(p.evidence, p._meta);
-  if (ev) box.appendChild(ev);
+  if (ev) box.appendChild(section(t('s.evidence'), ev));
+  box.appendChild(section(t('s.gates'), gateStrip(deriveGates(p, call.is_error))));
 
   /* 12 · Girdi + tam kayıt */
   if (isObj(call.arguments) && Object.keys(call.arguments).length) {
@@ -1594,7 +1737,7 @@ function stationBody(call, info) {
   }
   var foot = el('div', 'ex-foot');
   var full = el('button', 'btn', t('ui.raw')); full.type = 'button';
-  full.addEventListener('click', function () { openSheet(call.name, p, t('ui.raw')); });
+  full.addEventListener('click', function () { openSheet(toolName(call.name), p); });
   var cp = el('button', 'btn', t('ui.copy')); cp.type = 'button';
   cp.addEventListener('click', function () { copy(JSON.stringify(p, null, 2)); });
   add(foot, full, cp);
@@ -1711,6 +1854,7 @@ function evidenceOf(evidence, meta) {
 /* ==========================================================================
    9. MARKDOWN (küçük, güvenli alt küme — HTML üretmez)
    ========================================================================== */
+var LI = /^(\s*)([-*•]|\d+[.)])\s+(.*)$/;
 function markdown(text) {
   var root = el('div', 'prose');
   var lines = String(text).replace(/\r\n/g, '\n').split('\n');
@@ -1747,17 +1891,21 @@ function markdown(text) {
     var h = line.match(/^\s*(#{1,6})\s+(.*)$/);
     if (h) { flush(); var node = el(h[1].length <= 3 ? 'h3' : 'h4'); inline(node, h[2]); root.appendChild(node); i++; continue; }
     if (/^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(line)) { flush(); root.appendChild(el('hr')); i++; continue; }
-    var b = line.match(/^\s*[-*•]\s+(.*)$/), n2 = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
-    if (b || n2) {
+    if (LI.test(line)) {
       flush();
-      var ordered = !!n2, list = el(ordered ? 'ol' : 'ul');
-      while (i < lines.length) {
-        var bb = lines[i].match(/^\s*[-*•]\s+(.*)$/), nn = lines[i].match(/^\s*(\d+)[.)]\s+(.*)$/);
-        if (ordered && !nn) break;
-        if (!ordered && !bb) break;
-        var li = el('li'); inline(li, ordered ? nn[2] : bb[1]); list.appendChild(li); i++;
+      var kok = [];
+      while (i < lines.length && LI.test(lines[i])) {
+        var mm = lines[i].match(LI), girinti = mm[1].length, sirali = /\d/.test(mm[2]);
+        while (kok.length && kok[kok.length - 1].g > girinti) kok.pop();
+        var ust = kok[kok.length - 1];
+        if (!ust || ust.g < girinti) {
+          var liste = el(sirali ? 'ol' : 'ul');
+          (ust ? ust.n.lastChild : root).appendChild(liste);
+          ust = { g: girinti, n: liste }; kok.push(ust);
+        }
+        var li = el('li'); inline(li, mm[3]); ust.n.appendChild(li); i++;
       }
-      root.appendChild(list); continue;
+      continue;
     }
     if (!line.trim()) { flush(); i++; continue; }
     para.push(line); i++;
@@ -1766,12 +1914,15 @@ function markdown(text) {
   return root;
 }
 function inline(parent, text) {
-  var re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(__[^_]+__)|(\*[^*\n]+\*)/g, last = 0, m;
+  var re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(__[^_]+__)|(\*[^*\n]+\*)|((?<![\w])_[^_\n]+_(?![\w]))|(\[dogrulanmadi\])/g, last = 0, m;
   while ((m = re.exec(text)) !== null) {
     if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
     var tok = m[0];
-    if (tok.charAt(0) === '`') parent.appendChild(el('code', null, tok.slice(1, -1)));
-    else if (tok.slice(0, 2) === '**' || tok.slice(0, 2) === '__') parent.appendChild(el('strong', null, tok.slice(2, -2)));
+    if (m[6]) parent.appendChild(el('span', 'unv', t('inv.unv')));
+    else if (tok.charAt(0) === '`') parent.appendChild(el('code', null, tok.slice(1, -1)));
+    else if (tok.slice(0, 2) === '**' || tok.slice(0, 2) === '__') {
+      var kalin = el('strong'); inline(kalin, tok.slice(2, -2)); parent.appendChild(kalin);
+    }
     else parent.appendChild(el('em', null, tok.slice(1, -1)));
     last = m.index + tok.length;
   }
@@ -1779,244 +1930,212 @@ function inline(parent, text) {
 }
 
 /* ==========================================================================
-   10. DEFTER
-   ========================================================================== */
-function railEl() { return $('#rail'); }
+   10. ASİSTAN
 
-function pushEvent(node) {
-  var intro = $('#intro');
-  if (intro) intro.remove();
-  railEl().appendChild(node);
-  toEnd();
-}
+   Bir tur = soru (başlık) + yanıt + kaynaklar. Kaynak listesi yanıtın
+   yanında durur; ayrıntı panelde açılır, böylece okuyan yerini kaybetmez.
+   ========================================================================== */
 function toEnd() {
   var s = $('#scroll');
   requestAnimationFrame(function () { s.scrollTop = s.scrollHeight; });
 }
-
-function station(kind, glyph, broken) {
-  var ev = el('article', 'ev ev-' + kind);
-  if (broken) ev.setAttribute('data-break', '1');
-  var rail = el('div', 'ev-rail');
-  rail.appendChild(el('div', 'node', glyph));
-  var main = el('div', 'ev-main');
-  add(ev, rail, main);
-  return { ev: ev, main: main };
+/** Yeni yanıtın başı görünür olmalı: uzun yanıtta sona atlamak okuyanı yarıda bırakır. */
+function toTurn(node) {
+  var s = $('#scroll');
+  requestAnimationFrame(function () {
+    s.scrollTop += node.getBoundingClientRect().top - s.getBoundingClientRect().top - 24;
+  });
 }
 
-function renderCommand(text) {
-  var st = station('cmd', '▸', false);
-  var body = el('div', 'cmd-text', text);
-  var meta = el('div', 'cmd-meta');
-  var who = (state.config && state.config.actor && state.config.actor.subject) || '';
-  meta.textContent = fmtClock(new Date().toISOString()) + (who ? ' · ' + who : '');
-  add(st.main, body, meta);
-  pushEvent(st.ev);
+function newTurn(question) {
+  var intro = $('#intro');
+  if (intro) intro.remove();
+  var node = el('article', 'turn'), body = el('div', 'turn-body'), ans = el('div', 'ans');
+  add(node, el('h2', 'turn-q', question), el('p', 'turn-t', fmtClock(new Date().toISOString())),
+      add(body, ans));
+  $('#rail').appendChild(node);
+  return { node: node, body: body, ans: ans };
 }
 
-function renderThinking() {
-  var st = station('ok', '◌', false);
-  var line = el('div', 'think');
-  add(line, el('i'), el('i'), el('i'), el('span', null, t('ui.loading')));
-  st.main.appendChild(line);
-  pushEvent(st.ev);
-  return st.ev;
+/** Sonucun kaynak listesindeki rengi. */
+function toneOfKind(kind) {
+  if (/^(deny|dataDeny|err|param|sap)$/.test(kind)) return 'deny';
+  if (/^(timeout|saturated|unsupported|sign|review)$/.test(kind)) return 'review';
+  return kind === 'empty' ? 'warn' : 'ok';
 }
 
-function renderTurn(turn) {
-  var group = frag();
+function sourceRow(name, state, tone, open) {
+  var li = el('li', 'src'), b = el('button', 'src-b');
+  li.setAttribute('data-k', tone);
+  b.type = 'button';
+  b.setAttribute('aria-haspopup', 'dialog');
+  add(b, el('span', 'src-n', name), el('span', 'src-s', state));
+  b.addEventListener('click', open);
+  return add(li, b);
+}
+
+function rowCount(p) {
+  if (!p) return 0;
+  if (isObj(p._meta) && typeof p._meta.returned_count === 'number') return p._meta.returned_count;
+  var keys = Object.keys(p);
+  for (var i = 0; i < keys.length; i++) if (allObjects(p[keys[i]])) return p[keys[i]].length;
+  return 0;
+}
+
+function callRow(call) {
+  var p = isObj(call.result_json) ? call.result_json : null;
+  var info = classify(p, call.is_error);
+  var spec = state.toolByName[call.name];
+  var bits = [info.kind === 'ok' && spec && spec.risk_tier !== 'R0' ? t('v.done') : info.verdict];
+  var n = rowCount(p), tone = toneOfKind(info.kind);
+  if (n && tone === 'ok') bits.push(num(n) + ' ' + t('src.rows'));
+  info.flags.forEach(function (f) { if (f.txt !== bits[0]) bits.push(f.txt); });
+  if (tone === 'ok' && info.flags.some(function (f) { return f.cls === 'v-deny'; })) tone = 'review';
+  return sourceRow(toolName(call.name), bits.join(', '), tone, function () {
+    showSheet(toolName(call.name), stationBody(call, info), p || call);
+  });
+}
+
+function sourceList(rows) {
+  if (!rows.length) return el('p', 'src-none', t('src.none'));
+  var ol = el('ul', 'srcs');
+  ol.setAttribute('aria-label', t('s.evidence'));
+  rows.forEach(function (r) { ol.appendChild(r); });
+  return ol;
+}
+
+function tech(values) {
+  var d = el('details', 'tech');
+  return add(d, el('summary', null, t('ui.tech')), kvOf(values));
+}
+
+function renderTurn(turn, view) {
+  clear(view.ans);
   var calls = Array.isArray(turn.tool_calls) ? turn.tool_calls : [];
-  var showGates = $('#show-gates').checked;
-
   if (turn.needs_review) {
-    var w = station('review', '▲', false);
-    w.main.appendChild(band('review', t('t.review'), t('t.reviewX')));
-    group.appendChild(w.ev);
+    // "SAP'ta gerçekleşti mi?" uyarısı yalnız gerçekten bir işlem varken doğrudur.
+    var belirsiz = calls.some(function (c) { return isObj(c.result_json) && c.result_json.needs_review; });
+    view.ans.appendChild(band('review', t('t.review'), t(belirsiz ? 't.reviewX' : 't.reviewA')));
   }
-
-  // Tool yurutmeleri artik CEVABIN ALTINDA ve VARSAYILAN KAPALI durur.
-  // Onceki surumde her tool bloğu cevabin ustunde acik geliyordu; okumak
-  // isteyen kullanici once bes blok teknik ciktiyi gecmek zorundaydi.
-  // Sinyal kaybolmasin diye chip'ler sonuca gore renklenir: reddedilen bir
-  // tool kirmizi chip olarak gorunur, detayi istege bagli acilir.
-  var details = el('div', 'tool-details');
-  var chips = [];
-
-  calls.forEach(function (call) {
-    var p = isObj(call.result_json) ? call.result_json : null;
-    var info = classify(p, call.is_error);
-    var spec = state.toolByName[call.name] || null;
-    var isDeny = /^(deny|dataDeny)$/.test(info.kind);
-    var kind = isDeny ? 'deny'
-      : /timeout|saturated|unsupported|sign|review/.test(info.kind) ? 'review'
-      : /err|param|sap/.test(info.kind) ? 'deny'
-      : info.kind === 'empty' ? 'warn' : 'ok';
-
-    var st = station(kind, info.node, isDeny);
-    var head = stationHead(call, info, spec);
-    var body = stationBody(call, info);
-    if (!showGates) {
-      var gr = body.querySelector('.gate-row');
-      if (gr) gr.hidden = true;
-    }
-
-    st.ev.setAttribute('data-open', '0');
-    body.hidden = true;
-    head.setAttribute('aria-expanded', 'false');
-
-    head.addEventListener('click', function () {
-      var now = st.ev.getAttribute('data-open') === '1';
-      st.ev.setAttribute('data-open', now ? '0' : '1');
-      body.hidden = now;
-      head.setAttribute('aria-expanded', now ? 'false' : 'true');
-    });
-
-    add(st.main, head, body);
-    st.ev.hidden = true;
-    details.appendChild(st.ev);
-    chips.push({ name: call.name, kind: kind, ev: st.ev, head: head, body: body });
-  });
-
-  if (turn.direct_answer) {
-    var d = station('ok', '\u25c7', false);
-    d.main.appendChild(band('info', t('t.direct'),
-      t('t.directX') + (turn.direct_answer_reason ? ' (' + turn.direct_answer_reason + ')' : '')));
-    group.appendChild(d.ev);
-  }
-
-  var ans = station('ok', '\u25c6', false);
-  if (turn.reply) ans.main.appendChild(markdown(turn.reply));
+  if (turn.reply) view.ans.appendChild(markdown(turn.reply));
   if (Array.isArray(turn.artifacts) && turn.artifacts.length) {
-    ans.main.appendChild(section(t('s.artifacts'), bullets(turn.artifacts, true)));
+    view.ans.appendChild(section(t('s.artifacts'), bullets(turn.artifacts, true)));
   }
-  ans.main.appendChild(turnMeta(turn, chips));
-  if (chips.length) ans.main.appendChild(details);
-  group.appendChild(ans.ev);
+  if (turn.direct_answer) view.ans.appendChild(el('p', 'hint', t('t.directX')));
 
-  return group;
+  var facts = {};
+  if (turn.model) facts[t('m.model')] = turn.model;
+  facts[t('m.tokens')] = num(turn.input_tokens || 0) + ' / ' + num(turn.output_tokens || 0);
+  if (typeof turn.model_calls === 'number') facts[t('m.calls')] = num(turn.model_calls);
+  if (turn.correlation_id) facts[t('m.id')] = String(turn.correlation_id);
+  view.ans.appendChild(tech(facts));
+  view.body.appendChild(sourceList(calls.map(callRow)));
 }
 
-function turnMeta(turn, chips) {
-  var m = el('div', 'turn-meta'), bits = [];
-  if (turn.model) bits.push(turn.provider ? turn.provider + ' · ' + turn.model : turn.model);
-  if (turn.input_tokens || turn.output_tokens) {
-    bits.push(num(turn.input_tokens || 0) + ' in / ' + num(turn.output_tokens || 0) + ' out');
-  }
-  if (turn.iterations) bits.push(turn.iterations + ' iter');
-  if (typeof turn.model_calls === 'number') bits.push(turn.model_calls + ' model');
-  if (turn.tool_call_count) bits.push(turn.tool_call_count + ' tool');
-  if (Array.isArray(turn.active_packs) && turn.active_packs.length) bits.push(turn.active_packs.join(', '));
-  bits.forEach(function (b, i) {
-    if (i) m.appendChild(el('span', 'sep', '·'));
-    m.appendChild(el('span', null, b));
+/* --- Kapsamlı inceleme (çok ajanlı) --- */
+function valuesOf(list) {
+  return (Array.isArray(list) ? list : []).map(function (c) { return isObj(c) ? String(c.value) : String(c); });
+}
+
+function renderInvestigation(res, view, ms) {
+  clear(view.ans);
+  var v = isObj(res.verification) ? res.verification : {};
+  var ok = valuesOf(v.supported), bad = valuesOf(v.unsupported), fromQ = valuesOf(v.from_question);
+  if (res.needs_review) view.ans.appendChild(band('review', t('t.review'), t('inv.reviewX')));
+  // Sondaki toplu liste "Rakam kontrolü" kaynağında ayrıntısıyla duruyor.
+  view.ans.appendChild(markdown(String(res.text || '').replace(/\n*\[Arac sonuclarinda bulunamayan ifadeler:[^\]]*\]\s*$/, '')));
+  if (Array.isArray(res.notices) && res.notices.length) view.ans.appendChild(bullets(res.notices));
+
+  var facts = {}, budget = isObj(res.budget) ? res.budget : {};
+  facts[t('m.time')] = num(ms / 1000, 0, 1) + ' s';
+  if (budget.tokens_used !== undefined) facts.Token = num(budget.tokens_used) + ' / ' + num(budget.token_budget);
+  facts[t('m.id')] = String(res.investigation_id || '');
+  view.ans.appendChild(tech(facts));
+
+  var tasks = {};
+  ((res.plan && res.plan.tasks) || []).forEach(function (x) { tasks[x.domain] = x.task; });
+  var rows = (res.specialists || []).map(function (sp) {
+    var calls = sp.tool_calls || [];
+    var tone = sp.status === 'ok' ? 'ok' : sp.status === 'needs_review' ? 'review' : 'deny';
+    var names = calls.map(function (c) { return toolName(c.name); });
+    var text = tone === 'ok' ? (names.join(', ') || t('src.none'))
+      : (tone === 'review' ? t('v.review') : t('v.err')) + (names.length ? ', ' + names.join(', ') : '');
+    return sourceRow(areaName(sp.domain), text, tone, function () {
+      var box = el('div', 'ex-body');
+      if (tasks[sp.domain]) box.appendChild(section(t('inv.task'), el('p', 'gloss', tasks[sp.domain])));
+      if (sp.error) box.appendChild(band('deny', t('v.err'), errorText(sp.error)));
+      if (calls.length) {
+        box.appendChild(section(t('inv.tools'), bullets(calls.map(function (c) {
+          return toolName(c.name) + ': ' + (c.is_error ? t('v.err') + (c.denial_code ? ' (' + c.denial_code + ')' : '') : t('v.ok'));
+        }))));
+      } else box.appendChild(band('mute', '', t('src.none')));
+      showSheet(areaName(sp.domain), box, sp);
+    });
   });
-  // Calisan tool'lar: ad + sonuc rengi. Tiklayinca detayi acar/kapatir.
-  if (Array.isArray(chips) && chips.length) {
-    if (bits.length) m.appendChild(el('span', 'sep', '\u00b7'));
-    var wrap = el('span', 'tool-chips');
-    chips.forEach(function (chip) {
-      var b = el('button', 'tool-chip', chip.name);
-      b.type = 'button';
-      b.setAttribute('data-k', chip.kind);
-      b.setAttribute('aria-expanded', 'false');
-      b.setAttribute('title', t('ui.toolToggle') || chip.name);
-      b.addEventListener('click', function () {
-        var show = chip.ev.hidden;
-        chip.ev.hidden = !show;
-        b.setAttribute('aria-expanded', show ? 'true' : 'false');
-        b.classList.toggle('on', show);
-        // Chip ile acilan bir tool'un govdesi de acilir; iki tiklama gerekmez.
-        if (show && chip.ev.getAttribute('data-open') !== '1') {
-          chip.ev.setAttribute('data-open', '1');
-          chip.body.hidden = false;
-          chip.head.setAttribute('aria-expanded', 'true');
-        }
+  var total = ok.length + bad.length;
+  rows.push(sourceRow(t('inv.check'),
+    total ? t('inv.checkS').replace('{n}', num(total)).replace('{k}', num(ok.length)) : t('inv.checkNone'),
+    bad.length || !total ? 'review' : 'ok', function () {
+      var box = add(el('div', 'ex-body'), el('p', 'gloss', t('inv.note')));
+      [['inv.uns', bad], ['inv.sup', ok], ['inv.fromQ', fromQ]].forEach(function (g) {
+        if (g[1].length) box.appendChild(section(t(g[0]), bullets(g[1])));
       });
-      wrap.appendChild(b);
-    });
-    m.appendChild(wrap);
-  }
-
-  if (turn.correlation_id) {
-    if (bits.length) m.appendChild(el('span', 'sep', '·'));
-    var btn = el('button', 'link-btn', String(turn.correlation_id).slice(0, 14));
-    btn.type = 'button';
-    btn.setAttribute('title', String(turn.correlation_id));
-    btn.addEventListener('click', function () { copy(String(turn.correlation_id)); });
-    m.appendChild(btn);
-  }
-  return m;
+      showSheet(t('inv.check'), box, v);
+    }));
+  view.body.appendChild(sourceList(rows));
 }
 
-function renderFailure(err, cancelled) {
-  var st = station('deny', '✕', true);
-  if (cancelled) {
-    st.main.appendChild(band('mute', '', t('ui.close')));
-    return st.ev;
-  }
-  st.main.appendChild(band('deny', t('t.failed'), err.message || t('ui.failed')));
-  if (err.detail && err.detail.reply) st.main.appendChild(markdown(err.detail.reply));
-  var bits = [];
-  if (err.status) bits.push('HTTP ' + err.status);
-  if (err.code) bits.push(err.code);
-  if (err.detail && err.detail.correlation_id) bits.push(String(err.detail.correlation_id).slice(0, 14));
-  if (bits.length) {
-    var m = el('div', 'turn-meta');
-    bits.forEach(function (b, i) {
-      if (i) m.appendChild(el('span', 'sep', '·'));
-      m.appendChild(el('span', null, b));
-    });
-    st.main.appendChild(m);
-  }
+function renderFailure(err, view) {
+  clear(view.ans);
+  if (err && err.name === 'AbortError') { view.ans.appendChild(band('mute', '', t('ui.stopped'))); return; }
+  view.ans.appendChild(band('deny', t('t.failed'),
+    err.code === 'INVESTIGATION_BUSY' ? t('inv.busy') : (err.message || t('ui.failed'))));
+  if (err.detail && err.detail.reply) view.ans.appendChild(markdown(err.detail.reply));
+  var facts = {};
+  if (err.status) facts.HTTP = String(err.status);
+  if (err.code) facts[label('denial_code')] = err.code;
+  if (err.detail && err.detail.correlation_id) facts[t('m.id')] = String(err.detail.correlation_id);
+  if (Object.keys(facts).length) view.ans.appendChild(tech(facts));
   if (err.status === 401) {
     ssDel(K_TOKEN); state.token = '';
     setTimeout(function () { showGate(t('gate.bad')); }, 800);
   }
-  return st.ev;
 }
 
-/* --- Gönderme --- */
+function setBusy(on) {
+  state.busy = on;
+  var run = $('#run');
+  run.textContent = t(on ? 'ui.stop' : 'entry.run');
+  run.classList.toggle('btn-solid', !on);
+}
+
 function send() {
   var input = $('#cmd'), msg = input.value.trim();
   if (!msg || state.busy) return;
   input.value = ''; grow(input);
-  renderCommand(msg);
-
-  state.busy = true;
-  $('#run').disabled = true;
-  var ph = renderThinking();
+  var deep = !$('#deep-l').hidden && $('#deep').checked;
+  var view = newTurn(msg), started = Date.now();
+  view.ans.appendChild(add(el('p', 'think'), el('i'), el('span', null, t(deep ? 'work.deep' : 'work.chat'))));
+  toTurn(view.node);
+  setBusy(true);
+  $('#live').textContent = t(deep ? 'work.deep' : 'work.chat');
   state.abort = new AbortController();
 
-  api('/chat', {
+  api(deep ? '/investigate' : '/chat', {
     method: 'POST', signal: state.abort.signal,
-    body: { message: msg, session_id: state.session, include_tool_calls: true }
-  }).then(function (turn) {
-    state.session = turn.session_id || state.session;
-    updateSession();
-    accrue(turn);
-    ph.replaceWith(renderTurn(turn));
-    announce(turn);
-    renderPosture();
+    body: deep ? { message: msg } : { message: msg, session_id: state.session, include_tool_calls: true }
+  }).then(function (res) {
+    if (deep) renderInvestigation(res, view, Date.now() - started);
+    else { state.session = res.session_id || state.session; renderTurn(res, view); }
+    announce(deep ? { needs_review: res.needs_review, reply: res.text } : res);
   }).catch(function (err) {
-    if (err && err.name === 'AbortError') ph.replaceWith(renderFailure(err, true));
-    else ph.replaceWith(renderFailure(err, false));
+    renderFailure(err, view);
+    $('#live').textContent = view.ans.textContent;
   }).then(function () {
-    state.busy = false; state.abort = null;
-    $('#run').disabled = false;
-    toEnd(); input.focus();
-  });
-}
-
-function accrue(turn) {
-  var s = state.stat;
-  state.turns += 1;
-  s.denials += turn.policy_denials || 0;
-  if (turn.needs_review) s.reviews += 1;
-  s.tokens += (turn.input_tokens || 0) + (turn.output_tokens || 0);
-  if (turn.model) s.model = turn.model;
-  (turn.tool_calls || []).forEach(function (c) {
-    var p = c.result_json;
-    if (p && isObj(p._meta) && p._meta.cached) s.cached += 1;
+    state.abort = null;
+    setBusy(false);
+    toTurn(view.node);
+    if (state.view === 'ledger') input.focus({ preventScroll: true });
   });
 }
 
@@ -2028,64 +2147,18 @@ function announce(turn) {
   $('#live').textContent = bits.join('. ');
 }
 
-function updateSession() {
-  var chip = $('#sess');
-  if (!state.session) { chip.hidden = true; return; }
-  chip.hidden = false;
-  chip.textContent = 'sess ' + String(state.session).slice(0, 8);
-  chip.setAttribute('title', String(state.session));
-}
-
-/* --- Duruş paneli --- */
-function renderPosture() {
-  var box = $('#posture-body');
-  clear(box);
-  var cfg = state.config || {}, s = state.stat;
-  var row = function (k, v, cls) {
-    var dl = el('dl', 'pst');
-    add(dl, el('dt', null, k), el('dd', cls || '', v));
-    box.appendChild(dl);
-    return dl;
-  };
-  row(t('post.mode'), cfg.mode === 'live' ? t('mode.live') : t('mode.sim'),
-      cfg.mode === 'live' ? 'ok' : 'sim');
-  row(t('post.write'), cfg.dry_run ? t('post.locked') : t('post.open'),
-      cfg.dry_run ? 'review' : 'ok');
-  row(t('post.deny'), num(s.denials), s.denials ? 'deny' : 'mute');
-  row(t('post.review'), num(s.reviews), s.reviews ? 'review' : 'mute');
-  row(t('post.turns'), num(state.turns), 'mute');
-  if (s.cached) row(t('post.cached'), num(s.cached), 'ok');
-  if (s.tokens) {
-    var dl = row(t('post.budget'), num(s.tokens), '');
-    var meter = el('div', 'meter');
-    var pct = Math.min(100, Math.round(s.tokens / 40000 * 100));
-    var bar = el('i'); bar.style.width = pct + '%';
-    if (pct > 90) bar.className = 'over';
-    meter.appendChild(bar); dl.appendChild(meter);
-  }
-  if (s.model) row(t('post.model'), s.model, 'mute');
-  if (state.tools) row(t('post.tools'), state.tools.visible_to_actor + ' / ' + state.tools.registered, 'mute');
-}
-
 /* ==========================================================================
    11. PANELLER
    ========================================================================== */
-var RISK_TONE = { R0: 'tag-ok', R1: 'tag-info', R2: 'tag-review', R3: 'tag-deny', R4: 'tag-deny' };
+var RISK_TONE = { R0: '', R1: '', R2: 'tag-info', R3: 'tag-deny', R4: 'tag-deny' };
 var RISK_WORD = {
-  tr: { R0: 'okuma', R1: 'hesap', R2: 'taslak', R3: 'yazma', R4: 'toplu yazma' },
-  en: { R0: 'read', R1: 'compute', R2: 'draft', R3: 'write', R4: 'bulk write' }
+  tr: { R0: 'yalnızca okur', R1: 'okur ve hesaplar', R2: 'taslak hazırlar', R3: 'SAP\'a yazar', R4: 'SAP\'a toplu yazar' },
+  en: { R0: 'reads only', R1: 'reads and calculates', R2: 'prepares a draft', R3: 'writes to SAP', R4: 'bulk writes to SAP' }
 };
 function riskWord(tier) {
   var tbl = RISK_WORD[LANG] || RISK_WORD.tr;
-  return tbl[tier] ? tier + ' ' + tbl[tier] : String(tier || '');
+  return tbl[tier] || String(tier || '');
 }
-function notch(tier) {
-  var n = el('span', 'notch');
-  n.setAttribute('data-t', tier); n.setAttribute('aria-hidden', 'true');
-  for (var i = 0; i < 5; i++) n.appendChild(el('i'));
-  return n;
-}
-
 function loadView(view) {
   var body = $('#' + view + '-body');
   if (!body) return;
@@ -2128,17 +2201,19 @@ function viewTools(data, body) {
   var mk = function (val, text) {
     var c = el('button', 'chip' + (state.toolFilter === val ? ' on' : ''), text);
     c.type = 'button';
+    c.setAttribute('aria-pressed', state.toolFilter === val ? 'true' : 'false');
     c.addEventListener('click', function () { state.toolFilter = val; viewTools(state.tools, body); });
     return c;
   };
   chips.appendChild(mk('all', t('tools.all')));
-  domains.forEach(function (d) { chips.appendChild(mk(d, d)); });
+  domains.forEach(function (d) { chips.appendChild(mk(d, areaName(d))); });
 
-  var q = state.toolQuery.trim().toLowerCase();
+  var q = state.toolQuery.trim().toLocaleLowerCase(locale());
   var list = (data.tools || []).filter(function (s) {
     if (state.toolFilter !== 'all' && s.domain !== state.toolFilter) return false;
     if (!q) return true;
-    return (s.tool + ' ' + s.domain + ' ' + (s.required_scopes || []).join(' ')).toLowerCase().indexOf(q) !== -1;
+    return (s.tool + ' ' + toolName(s.tool) + ' ' + (TOOL_DESC[LANG][s.tool] || '') + ' ' + areaName(s.domain))
+      .toLocaleLowerCase(locale()).indexOf(q) !== -1;
   });
 
   clear(body);
@@ -2146,37 +2221,30 @@ function viewTools(data, body) {
     data.visible_to_actor + ' / ' + data.registered + ' ' + t('tools.visible')));
   if (!list.length) { body.appendChild(el('p', 'empty', t('tools.none'))); return; }
 
+  var box = el('div');
   list.forEach(function (s) {
-    var card = el('div', 'card');
-    var top = el('div', 'card-top');
-    add(top, notch(s.risk_tier), el('span', 'card-name', s.tool),
-        el('span', 'tag ' + (RISK_TONE[s.risk_tier] || 'tag'), riskWord(s.risk_tier)),
-        el('span', 'tag', s.domain));
+    var row = el('div', 'tool'), left = el('div'), right = el('div', 'tool-r');
+    add(left, el('h2', 'tool-n', toolName(s.tool)));
+    if (TOOL_DESC[LANG][s.tool]) left.appendChild(el('p', 'tool-d', TOOL_DESC[LANG][s.tool]));
+    right.appendChild(el('span', 'tag ' + (RISK_TONE[s.risk_tier] || ''), riskWord(s.risk_tier)));
     if (s.approval_policy && s.approval_policy !== 'none') {
-      top.appendChild(el('span', 'tag tag-review', t('tools.approval') + ' · ' + s.approval_policy));
+      right.appendChild(el('span', 'tag tag-review', t('tools.approval')));
     }
-    if (s.idempotent) top.appendChild(el('span', 'tag tag-info', 'idempotent'));
-    if (s.cache_policy && s.cache_policy.ttl_seconds) {
-      top.appendChild(el('span', 'tag tag-info', t('tools.cache') + ' ' + s.cache_policy.ttl_seconds + 's'));
-    }
-    if (s.max_data_class) top.appendChild(el('span', 'tag', s.max_data_class));
-    card.appendChild(top);
 
     var facts = {};
+    facts[t('tools.code')] = s.tool + ' ' + s.version;
+    facts[label('risk_tier')] = s.risk_tier;
     if ((s.required_scopes || []).length) facts[t('tools.scopes')] = s.required_scopes.join(', ');
-    if (s.impact_profile) {
-      facts[t('tools.impact')] = [s.impact_profile.mutation, s.impact_profile.reversible]
-        .filter(Boolean).join(' / ');
-    }
+    if (s.max_data_class) facts[t('tools.class')] = s.max_data_class;
     if (s.performance_budget) {
       var b = s.performance_budget;
-      facts[t('tools.budget')] = 'p95 ' + b.p95_ms + 'ms · ' + b.max_sap_calls + ' SAP · ' + b.max_result_tokens + ' tok';
+      facts[t('tools.budget')] = 'p95 ' + num(b.p95_ms) + ' ms, ' + b.max_sap_calls + ' SAP, ' + num(b.max_result_tokens) + ' token';
     }
+    if (s.cache_policy && s.cache_policy.ttl_seconds) facts[t('post.cached')] = s.cache_policy.ttl_seconds + ' s';
     facts[t('tools.timeout')] = s.timeout_s + ' s';
-    facts.version = s.version;
-    card.appendChild(kvOf(facts));
-    body.appendChild(card);
+    box.appendChild(add(row, left, right, tech(facts)));
   });
+  body.appendChild(box);
 }
 
 function viewHealth(data, body) {
@@ -2200,7 +2268,7 @@ function viewHealth(data, body) {
     if (data[k] !== undefined) top[k] = data[k];
   });
   var card = el('div', 'card');
-  card.appendChild(el('p', 'lbl', 'runtime'));
+  card.appendChild(el('p', 'lbl', t('health.runtime')));
   card.appendChild(kvOf(top));
   body.appendChild(card);
 
@@ -2248,38 +2316,72 @@ function viewTelemetry(data, body) {
   });
   if (isObj(data.budgets)) {
     var bc = el('div', 'card');
-    bc.appendChild(el('p', 'lbl', 'budgets'));
+    bc.appendChild(el('p', 'lbl', t('tel.limits')));
     bc.appendChild(kvOf(data.budgets));
     body.appendChild(bc);
   }
 }
 
-var OUT_TONE = { ok: 'tag-ok', denied: 'tag-deny', error: 'tag-deny', needs_review: 'tag-review' };
+var EVENT = {
+  tr: {
+    'turn.completed': 'Soru yanıtlandı', 'turn.direct_answer': 'Yanıt doğrudan kayıttan verildi',
+    'tool.completed': 'Kayıt okundu', 'tool.policy_decision': 'Yetki kontrol edildi', 'tool.failed': 'İşlem başarısız oldu',
+    'tool.sap_error': 'SAP hata döndürdü', 'tool.timeout': 'İşlem zaman aşımına uğradı', 'tool.saturated': 'Sistem yoğundu',
+    'tool.result_denied': 'Sonuç yetki dışı olduğu için verilmedi', 'tool.data_policy_denied': 'Veri koruması engelledi',
+    'tool.not_available': 'Araç kullanılamadı', 'approval.granted': 'Onay verildi',
+    'write.completed': 'SAP\'a yazıldı', 'write.failed': 'SAP\'a yazılamadı', 'write.unknown_outcome': 'Yazma sonucu belirsiz',
+    'write.duplicate_prevented': 'Mükerrer yazma engellendi', 'write.reconciled': 'Yazma SAP\'ta doğrulandı',
+    'write.reconciled_after_timeout': 'Zaman aşımından sonra SAP\'ta doğrulandı', 'write.verification_failed': 'Yazma doğrulanamadı',
+    'write.in_progress': 'Yazma sürüyor',
+    'investigation.completed': 'Kapsamlı inceleme bitti', 'investigation.verified': 'Rakamlar kontrol edildi',
+    'investigation.specialist': 'Uzman çalıştı', 'investigation.planned': 'İnceleme planlandı'
+  },
+  en: {
+    'turn.completed': 'Question answered', 'turn.direct_answer': 'Answered directly from the record',
+    'tool.completed': 'Record read', 'tool.policy_decision': 'Permission checked', 'tool.failed': 'Operation failed',
+    'tool.sap_error': 'SAP returned an error', 'tool.timeout': 'Operation timed out', 'tool.saturated': 'System was busy',
+    'tool.result_denied': 'Result withheld: outside permissions', 'tool.data_policy_denied': 'Blocked by data protection',
+    'tool.not_available': 'Tool was not available', 'approval.granted': 'Approval granted',
+    'write.completed': 'Written to SAP', 'write.failed': 'Write to SAP failed', 'write.unknown_outcome': 'Write outcome uncertain',
+    'write.duplicate_prevented': 'Duplicate write prevented', 'write.reconciled': 'Write confirmed in SAP',
+    'write.reconciled_after_timeout': 'Confirmed in SAP after a timeout', 'write.verification_failed': 'Write could not be verified',
+    'write.in_progress': 'Write in progress',
+    'investigation.completed': 'In-depth investigation finished', 'investigation.verified': 'Figures checked',
+    'investigation.specialist': 'Specialist ran', 'investigation.planned': 'Investigation planned'
+  }
+};
+var OUTCOME = {
+  tr: { ok: 'tamam', allow: 'izin verildi', deny: 'izin verilmedi', denied: 'izin verilmedi', error: 'hata',
+        needs_review: 'kontrol gerekiyor', cancelled: 'iptal', needs_clarification: 'soru netleştirilmeli' },
+  en: { ok: 'ok', allow: 'permitted', deny: 'not permitted', denied: 'not permitted', error: 'error',
+        needs_review: 'needs checking', cancelled: 'cancelled', needs_clarification: 'needs clarification' }
+};
+function eventName(code) { return EVENT[LANG][code] || String(code || '—'); }
+function outcomeName(code) { return OUTCOME[LANG][code] || String(code); }
+var OUT_TONE = { ok: 'tag-ok', deny: 'tag-deny', denied: 'tag-deny', error: 'tag-deny', needs_review: 'tag-review' };
 
 function viewAudit(data, body) {
   var chain = isObj(data.chain) ? data.chain : {};
   var valid = chain.valid === true;
   body.appendChild(band(valid ? 'ok' : 'deny',
     t('health.chain') + ': ' + (valid ? t('health.valid') : t('health.broken')),
-    num(data.count || 0) + ' ' + t('audit.count') + ' · tenant ' + (data.tenant || '—')));
+    num(data.count || 0) + ' ' + t('src.rows') + ', tenant ' + (data.tenant || '—')));
 
   var entries = Array.isArray(data.entries) ? data.entries : [];
   if (!entries.length) { body.appendChild(el('p', 'empty', t('ui.none'))); return; }
 
   var box = el('div', 'card');
   entries.forEach(function (e) {
-    var row = el('div', 'audrow');
-    var time = el('time', null, fmtDate(e.created_at || e.timestamp || e.at || ''));
-    var name = el('span', 'ev-name', String(e.event || '—'));
+    var row = el('button', 'audrow');
+    row.type = 'button';
+    var time = el('time', null, fmtDate(e.recorded_at || ''));
+    var name = el('span', 'ev-name', eventName(e.event));
     var right = el('span', 'r');
-    if (e.tool) right.appendChild(el('span', 'tag', e.tool));
-    if (e.risk_tier) {
-      right.appendChild(notch(e.risk_tier));
-      right.appendChild(el('span', 'tag ' + (RISK_TONE[e.risk_tier] || 'tag'), e.risk_tier));
-    }
-    if (e.outcome) right.appendChild(el('span', 'tag ' + (OUT_TONE[e.outcome] || 'tag'), e.outcome));
+    if (e.tool) right.appendChild(el('span', 'tag', toolName(e.tool)));
+    if (e.risk_tier) right.appendChild(el('span', 'tag ' + (RISK_TONE[e.risk_tier] || ''), riskWord(e.risk_tier)));
+    if (e.outcome) right.appendChild(el('span', 'tag ' + (OUT_TONE[e.outcome] || ''), outcomeName(e.outcome)));
     add(row, time, name, right);
-    row.addEventListener('click', function () { openSheet(String(e.event || 'audit'), e, t('ui.full')); });
+    row.addEventListener('click', function () { openSheet(eventName(e.event), e); });
     box.appendChild(row);
   });
   body.appendChild(box);
@@ -2349,10 +2451,11 @@ function viewMcp(data, body) {
 
   var tools = data.tools || {};
   var toolCard = el('div', 'card');
-  toolCard.appendChild(el('p', 'lbl', t('mcp.tools') + ' · ' + (tools.count || 0)));
+  toolCard.appendChild(el('p', 'lbl', t('mcp.tools') + ' (' + (tools.count || 0) + ')'));
   var toolList = el('div', 'mcp-tools');
   (tools.names || []).forEach(function (name) {
-    toolList.appendChild(el('span', 'tag tag-info', name));
+    var chip = el('span', 'tag', toolName(name)); chip.title = name;
+    toolList.appendChild(chip);
   });
   if (!toolList.childNodes.length) toolList.appendChild(el('p', 'empty', t('ui.none')));
   toolCard.appendChild(toolList);
@@ -2395,7 +2498,7 @@ function testMcp() {
 /* ==========================================================================
    12. TAM KAYIT PANELİ
    ========================================================================== */
-var sheetData = null;
+var sheetData = null, sheetStack = [];
 
 /* --- Ayarlar -------------------------------------------------------------
    Bu ekran bir yonetim yuzeyi: her alan neyin degistirilebildigini VE
@@ -2585,28 +2688,47 @@ function viewSettings(data, body) {
   body.appendChild(uyari);
 }
 
-function openSheet(title, data, kicker) {
-  sheetData = data;
-  $('#sheet-title').textContent = title;
-  $('#sheet-kicker').textContent = kicker || '';
-  var body = $('#sheet-body');
-  clear(body);
-  if (isObj(data)) {
-    body.appendChild(objectOf(data, { currency: data.currency }, 0));
-    body.appendChild(section(t('ui.raw'), jsonOf(data)));
-  } else {
-    body.appendChild(jsonOf(data));
+/** Panel zaten açıksa önceki içerik saklanır; "Geri" onu olduğu gibi getirir. */
+function showSheet(title, node, data) {
+  var sheet = $('#sheet'), body = $('#sheet-body');
+  if (sheet.open) {
+    sheetStack.push({ title: $('#sheet-title').textContent, nodes: Array.prototype.slice.call(body.childNodes),
+                      data: sheetData, top: body.scrollTop, focus: document.activeElement });
   }
-  $('#sheet').hidden = false;
+  clear(body);
+  $('#sheet-title').textContent = title;
+  body.appendChild(node);
+  sheetData = data;
+  $('#sheet-back').hidden = !sheetStack.length;
+  if (!sheet.open) sheet.showModal();
+  body.scrollTop = 0;
   $('#sheet-x').focus();
 }
-function closeSheet() { $('#sheet').hidden = true; sheetData = null; }
+function backSheet() {
+  var last = sheetStack.pop(), body = $('#sheet-body');
+  if (!last) return;
+  clear(body);
+  $('#sheet-title').textContent = last.title;
+  last.nodes.forEach(function (n) { body.appendChild(n); });
+  sheetData = last.data;
+  body.scrollTop = last.top;
+  if (last.focus && body.contains(last.focus)) last.focus.focus({ preventScroll: true });
+  else $('#sheet-x').focus();
+  $('#sheet-back').hidden = !sheetStack.length;
+}
+function openSheet(title, data) {
+  var box = el('div', 'ex-body');
+  if (isObj(data)) box.appendChild(objectOf(data, { currency: data.currency }, 0));
+  box.appendChild(section(t('ui.raw'), jsonOf(data)));
+  showSheet(title, box, data);
+}
 
 /* ==========================================================================
    13. TEMA, DİL, GÖRÜNÜM
    ========================================================================== */
 function applyTheme(v) {
   document.documentElement.setAttribute('data-theme', v);
+  $('#theme').textContent = t('ui.theme.' + v);
   lsSet(K_THEME, v);
 }
 function cycleTheme() {
@@ -2626,26 +2748,44 @@ function applyLang(lang) {
   $$('[data-i18n-attr2]').forEach(function (n) {
     var p = n.dataset.i18nAttr2.split(':'); n.setAttribute(p[0], t(p[1]));
   });
-  $$('.seg-b').forEach(function (b) { b.classList.toggle('on', b.dataset.lang === LANG); });
+  $$('.seg-b').forEach(function (b) {
+    b.classList.toggle('on', b.dataset.lang === LANG);
+    b.setAttribute('aria-pressed', b.dataset.lang === LANG ? 'true' : 'false');
+  });
+  applyTheme(document.documentElement.getAttribute('data-theme') || 'auto');
+  $('#token-eye').textContent = t($('#token').type === 'password' ? 'gate.show' : 'gate.hide');
+  setBusy(state.busy);
+  applyDeep();
   renderSeeds();
   applyMode();
-  renderPosture();
-  if (state.view !== 'ledger') loadView(state.view);
+  if (state.config && state.view !== 'ledger') loadView(state.view);
 }
 
 function applyMode() {
-  var cfg = state.config || {};
-  var pill = $('#mode'), live = cfg.mode === 'live';
-  pill.className = 'mode ' + (cfg.mode ? (live ? 'mode-live' : 'mode-sim') : 'mode-unknown');
-  $('#mode-text').textContent = cfg.mode ? (live ? t('mode.live') : t('mode.sim')) : t('mode.wait');
-  $('#dry').hidden = !cfg.dry_run;
-  $('#dry').textContent = t('mode.dry');
-  $('#app').setAttribute('data-mode', cfg.mode || '');
+  var cfg = state.config || {}, live = cfg.mode === 'live';
+  $('#mode').setAttribute('data-mode', cfg.mode || '');
+  $('#mode-text').textContent = t(cfg.mode ? (live ? 'mode.live' : 'mode.sim') : 'mode.wait');
+  $('#mode-sub').textContent = !cfg.mode ? '' : t(!live ? 'mode.simX' : (cfg.dry_run || cfg.read_only) ? 'mode.lockX' : 'mode.openX');
+}
+
+function applyDeep() {
+  $('#deep-l').hidden = !(state.config && state.config.multi_agent_enabled);
+  var deep = !$('#deep-l').hidden && $('#deep').checked;
+  $('#deep-n').textContent = t(deep ? 'entry.deepHint' : 'entry.hint');
+}
+
+function toggleMenu(open) {
+  $('#side').classList.toggle('open', open);
+  $('#menu').setAttribute('aria-expanded', open ? 'true' : 'false');
 }
 
 function switchView(view) {
   state.view = view;
-  $$('.nav-b').forEach(function (b) { b.classList.toggle('on', b.dataset.view === view); });
+  toggleMenu(false);
+  $$('.nav-b').forEach(function (b) {
+    b.classList.toggle('on', b.dataset.view === view);
+    if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
   // Gorunum listesi DOM'dan turetilir. Sabit bir dizi, yeni bir sekme
   // eklendiginde sessizce unutulur: sekme aktif gorunur, icerik uretilir,
   // ama bolum hicbir zaman gorunur olmaz.
@@ -2660,18 +2800,53 @@ function switchView(view) {
   }
 }
 
+/* Örnekler bölüme göre. Simülasyonda var olan kayıtlarla hemen sorulur; canlı
+   sistemde o numaralar yoktur, bu yüzden numara yeri seçili olarak kutuya gelir. */
+var SEEDS = {
+  tr: [
+    ['Satınalma', 'Geciken açık siparişleri listele', '{m} için 4 adetlik tedarikçi karşılaştırması yap',
+     '{m} için 4 adetlik satınalma talebi taslağı hazırla'],
+    ['Planlama', '{m} stok durumu nedir?', '{m} için eksik oluşuyor mu, neden?', '{m} malzemesinin özetini göster'],
+    ['Finans', 'Bloke tedarikçi faturalarını ve nedenlerini listele', '{po} numaralı siparişin faturası kesildi mi?',
+     '{po} siparişinin belge akışını göster']
+  ],
+  en: [
+    ['Purchasing', 'List delayed open orders', 'Compare suppliers of {m} for 4 units',
+     'Prepare a purchase requisition draft for 4 units of {m}'],
+    ['Planning', 'What is the stock position of {m}?', 'Is there a shortage of {m}, and why?', 'Show a summary of material {m}'],
+    ['Finance', 'List blocked supplier invoices and the reason for each', 'Has purchase order {po} been invoiced?',
+     'Show the document flow of order {po}']
+  ]
+};
+var SEED_ID = { m: 'SFT-SCN-270', po: '4500019014' };
+var SEED_PH = { tr: { m: '[malzeme no]', po: '[sipariş no]' }, en: { m: '[material no]', po: '[order no]' } };
+
 function renderSeeds() {
   var box = $('#seeds');
   if (!box) return;
   clear(box);
-  [1, 2, 3, 4].forEach(function (n) {
-    var b = el('button', 'seed');
-    b.type = 'button';
-    add(b, el('b', null, '0' + n), el('span', null, t('seed.' + n)));
-    b.addEventListener('click', function () {
-      $('#cmd').value = t('seed.' + n); grow($('#cmd')); send();
+  var sim = !!(state.config && state.config.mode === 'simulation');
+  SEEDS[LANG].forEach(function (group) {
+    var col = el('section');
+    col.appendChild(el('h2', null, group[0]));
+    group.slice(1).forEach(function (tpl) {
+      var ph = null;
+      var text = tpl.replace(/\{(m|po)\}/g, function (_, k) {
+        if (sim) return SEED_ID[k];
+        ph = SEED_PH[LANG][k]; return ph;
+      });
+      var b = el('button', 'seed', text);
+      b.type = 'button';
+      b.addEventListener('click', function () {
+        var cmd = $('#cmd');
+        cmd.value = text; grow(cmd);
+        if (!ph) { send(); return; }
+        cmd.focus();
+        cmd.setSelectionRange(text.indexOf(ph), text.indexOf(ph) + ph.length);
+      });
+      col.appendChild(b);
     });
-    box.appendChild(b);
+    box.appendChild(col);
   });
 }
 
@@ -2696,25 +2871,30 @@ function enterApp() {
   $('#gate').hidden = true;
   $('#app').hidden = false;
   var actor = (state.config && state.config.actor) || {};
-  $('#who').textContent = (actor.subject || '') + (actor.tenant ? ' · ' + actor.tenant : '');
-  $('#who').setAttribute('title', actor.subject || '');
+  $('#who').textContent = actor.subject || '';
 
   var canAudit = !!(state.config && state.config.can_read_audit);
   $$('[data-scope="audit"]').forEach(function (b) { b.hidden = !canAudit; });
-  if (!canAudit && (state.view === 'audit' || state.view === 'logs')) switchView('ledger');
+  if (!canAudit && $('.nav-b.on').hidden) switchView('ledger');
 
   applyMode();
-  renderPosture();
+  applyDeep();
+  renderSeeds();
   $('#cmd').focus();
 
-  // Tool sözleşmeleri: risk basamağı sohbet yanıtında gelmiyor, katalogdan
-  // alınıyor — her istasyon kendi çentiğini böyle kazanıyor.
+  // Risk basamağı sohbet yanıtında gelmez, katalogdan alınır.
   api('/tools').then(function (data) {
     state.tools = data;
     state.toolByName = {};
     (data.tools || []).forEach(function (s) { state.toolByName[s.tool] = s; });
-    renderPosture();
   }).catch(function () {});
+}
+
+function gateError(err) {
+  if (err.status === 401) return t('gate.bad');
+  if (err.status === 403) return t('gate.scope');
+  if (err.status === 429) return t('gate.wait');
+  return t('gate.down');
 }
 
 function boot() {
@@ -2726,9 +2906,11 @@ function boot() {
   if (saved) state.token = saved;
   api('/ui/config').then(function (cfg) {
     state.config = cfg; enterApp();
-  }).catch(function () {
-    if (saved) { ssDel(K_TOKEN); state.token = ''; }
-    showGate();
+  }).catch(function (err) {
+    // Geçici hata (429, kesinti) geçerli anahtarı sildirmez.
+    if (err.status === 401 || err.status === 403) ssDel(K_TOKEN);
+    state.token = '';
+    showGate(saved ? gateError(err) : '');
   });
 }
 
@@ -2743,13 +2925,15 @@ function wire() {
     }).catch(function (err) {
       state.token = '';
       var box = $('#gate-err');
-      box.textContent = err.status === 403 ? t('gate.scope')
-        : err.status === 0 ? t('gate.down') : t('gate.bad');
+      box.textContent = gateError(err);
       box.hidden = false;
     });
   });
   $('#token-eye').addEventListener('click', function () {
-    var i = $('#token'); i.type = i.type === 'password' ? 'text' : 'password';
+    var i = $('#token'), show = i.type === 'password';
+    i.type = show ? 'text' : 'password';
+    this.textContent = t(show ? 'gate.hide' : 'gate.show');
+    this.setAttribute('aria-pressed', show ? 'true' : 'false');
   });
   $('#out').addEventListener('click', function () {
     ssDel(K_TOKEN); location.reload();
@@ -2780,9 +2964,8 @@ function wire() {
   });
   $('#to-end').addEventListener('click', toEnd);
 
-  $('#show-gates').addEventListener('change', function (e) {
-    $$('.gate-row').forEach(function (g) { g.hidden = !e.target.checked; });
-  });
+  $('#deep').addEventListener('change', applyDeep);
+  $('#menu').addEventListener('click', function () { toggleMenu(!$('#side').classList.contains('open')); });
 
   $$('[data-load]').forEach(function (b) {
     b.addEventListener('click', function () { loadView(b.dataset.load); });
@@ -2802,13 +2985,15 @@ function wire() {
     if (state.mcp) copy(JSON.stringify(state.mcp.client_config || {}, null, 2));
   });
 
-  $('#sheet-x').addEventListener('click', closeSheet);
-  $('#sheet').addEventListener('click', function (e) { if (e.target.id === 'sheet') closeSheet(); });
+  var sheet = $('#sheet');
+  $('#sheet-x').addEventListener('click', function () { sheet.close(); });
+  $('#sheet-back').addEventListener('click', backSheet);
+  sheet.addEventListener('click', function (e) { if (e.target === sheet) sheet.close(); });
+  sheet.addEventListener('close', function () {
+    sheetStack = []; sheetData = null; clear($('#sheet-body'));
+  });
   $('#sheet-copy').addEventListener('click', function () {
     if (sheetData) copy(JSON.stringify(sheetData, null, 2));
-  });
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet();
   });
 }
 

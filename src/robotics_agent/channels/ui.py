@@ -173,6 +173,8 @@ def build_ui_router(
             "app_env": settings.app_env,
             "mode": "simulation" if settings.sap.backend == "mock" else "live",
             "dry_run": settings.sap.dry_run,
+            "read_only": settings.sap.read_only,
+            "multi_agent_enabled": settings.multi_agent.enabled,
             "log_stream_enabled": settings.ui.log_stream_enabled,
             "can_read_audit": actor.has_scope(SCOPE_AUDIT_READ),
             "max_page_size": max_page,
