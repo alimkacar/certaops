@@ -242,6 +242,19 @@ def _window_open(window: str, *, now: datetime | None = None) -> bool:
     return current >= start or current <= end
 
 
+def _item_without_plant(arguments: Mapping[str, Any]) -> bool:
+    """Tesis tasimayan bir kalem var mi?
+
+    Handler boyle bir kaleme sistem varsayilanini yazar; baska bir kalemin
+    tesis vermesi bunu degistirmez. Handler gibi yalniz tam `plant` anahtarina
+    bakilir: `PLANT` yazan bir kalem de varsayilana duser.
+    """
+    items = arguments.get("items")
+    return isinstance(items, list | tuple) and any(
+        isinstance(item, Mapping) and not item.get("plant") for item in items
+    )
+
+
 @dataclass
 class PolicyDecisionPoint:
     """Tool cagrilarini degerlendiren merkezi karar noktasi."""
@@ -610,7 +623,7 @@ class PolicyDecisionPoint:
         # Argumanda hic verilmemis alanlar icin sistem varsayilani devreye girer.
         if spec is not None and getattr(spec, "applies_org_defaults", False):
             for kind in ("plant", "company_code", "purchasing_org"):
-                if found[kind]:
+                if found[kind] and not (kind == "plant" and _item_without_plant(arguments)):
                     continue
                 default_value = self.org_defaults.value_for(kind)
                 if default_value and not actor.permits(kind, default_value):

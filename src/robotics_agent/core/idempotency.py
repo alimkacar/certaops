@@ -13,6 +13,13 @@ gecmemisse cagri `IN_PROGRESS` ile geri cevrilir; asla yeniden POST edilmez.
 
 Lease suresi dolduysa (worker cokmusse) sahiplik devralinir, fakat once
 **mutabakat zorunludur**: `RECOVERED` durumu cagiriciya bunu bildirir.
+
+**Onay baglama:** rezerve edilen onay, onu ilk kullanan idempotency anahtarina
+baglanir. Sonuc bilinmiyorken (timeout, gateway hatasi, cokme) bu bag sure
+dolunca da cozulmez; aksi halde ayni onay yeni bir anahtarla ikinci belgeyi
+uretirdi. Cikis yollari: (1) ayni anahtarla tekrar - once mutabakat yapilir;
+(2) belgenin olusmadigi elle dogrulandiysa yeni onay + yeni anahtar. Kesin
+reddedilen yazma rezervasyonu (ve bagi) birakir.
 """
 
 from __future__ import annotations
@@ -34,6 +41,8 @@ IdempotencyStatus = Literal["reserved", "completed", "unknown", "failed"]
 DEFAULT_LEASE_SECONDS = 300
 # Onay rezervasyonu da ayni pencerede tutulur.
 DEFAULT_APPROVAL_RESERVATION_SECONDS = 300
+# `reserved_by_execution` = "<execution_id><ayirac><idempotency_key>".
+_HOLDER_SEP = "\x1f"
 
 
 class BeginOutcome(str, Enum):
@@ -175,7 +184,7 @@ class IdempotencyStore:
 
                 took_over = bool(existing.lease_owner) and existing.lease_owner != execution_id
                 if approval_id:
-                    self._reserve_approval(conn, approval_id, execution_id, now)
+                    self._reserve_approval(conn, approval_id, execution_id, key, now)
                 conn.execute(
                     "UPDATE idempotency SET attempts = attempts + 1, updated_at = ?, "
                     "lease_owner = ?, lease_expires_at = ? WHERE tenant = ? AND key = ?",
@@ -190,7 +199,7 @@ class IdempotencyStore:
                 return BeginResult(outcome, refreshed)
 
             if approval_id:
-                self._reserve_approval(conn, approval_id, execution_id, now)
+                self._reserve_approval(conn, approval_id, execution_id, key, now)
             conn.execute(
                 """
                 INSERT INTO idempotency (key, tenant, tool, payload_sha256, status,
@@ -209,8 +218,10 @@ class IdempotencyStore:
         return BeginResult(BeginOutcome.NEW, created)
 
     @staticmethod
-    def _reserve_approval(conn: Any, approval_id: str, execution_id: str, now: datetime) -> None:
-        """Onayi bu yurutmeye atomik olarak rezerve eder.
+    def _reserve_approval(
+        conn: Any, approval_id: str, execution_id: str, key: str, now: datetime
+    ) -> None:
+        """Onayi bu yurutmeye ve idempotency anahtarina atomik olarak rezerve eder.
 
         Ayni transaction icinde calisir; boylece "onay gecerli mi" kontrolu ile
         "onayi kim kullaniyor" kaydi arasinda yaris kalmaz.
@@ -228,27 +239,38 @@ class IdempotencyStore:
             )
         holder = row["reserved_by_execution"]
         expiry = _parse(row["reservation_expires_at"])
-        if holder and holder != execution_id and expiry is not None and now < expiry:
-            raise ApprovalReservationConflict(
-                f"Onay {approval_id} su anda {holder} yurutmesi tarafindan kullaniliyor."
-            )
+        if holder:
+            owner, bound, bound_key = holder.partition(_HOLDER_SEP)
+            if bound:
+                # Ayni anahtarin eszamanliligini idempotency lease'i yonetir.
+                if bound_key != key:
+                    raise ApprovalReservationConflict(
+                        f"Onay {approval_id}, '{bound_key}' anahtarli islemin sonucuna "
+                        "bagli; baska bir anahtarla kullanilamaz."
+                    )
+            elif owner != execution_id and expiry is not None and now < expiry:
+                raise ApprovalReservationConflict(
+                    f"Onay {approval_id} su anda {owner} yurutmesi tarafindan kullaniliyor."
+                )
         until = (now + timedelta(seconds=DEFAULT_APPROVAL_RESERVATION_SECONDS)).isoformat()
         conn.execute(
             "UPDATE approvals SET reserved_by_execution = ?, reserved_at = ?, "
             "reservation_expires_at = ? WHERE approval_id = ?",
-            (execution_id, now.isoformat(), until, approval_id),
+            (f"{execution_id}{_HOLDER_SEP}{key}", now.isoformat(), until, approval_id),
         )
 
     def release_approval(self, approval_id: str, *, execution_id: str) -> None:
         """Yazma yapilmadan cikildiginda rezervasyonu birakir."""
         if not approval_id:
             return
+        prefix = f"{execution_id}{_HOLDER_SEP}"
         with self._db.write() as conn:
             conn.execute(
                 "UPDATE approvals SET reserved_by_execution = NULL, reserved_at = NULL, "
                 "reservation_expires_at = NULL "
-                "WHERE approval_id = ? AND reserved_by_execution = ? AND consumed_at IS NULL",
-                (approval_id, execution_id),
+                "WHERE approval_id = ? AND consumed_at IS NULL "
+                "AND (reserved_by_execution = ? OR substr(reserved_by_execution, 1, ?) = ?)",
+                (approval_id, execution_id, len(prefix), prefix),
             )
 
     # --- Durum gecisleri ----------------------------------------------------

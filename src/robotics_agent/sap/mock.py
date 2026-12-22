@@ -47,6 +47,10 @@ _TR_MAP = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
 
 # Rezervasyonlarin ortalama ihtiyac tarihi (gun). Gercek sistemde RESB-BDTER.
 _RESERVATION_HORIZON_DAYS = 14
+# Mock verinin anlik goruntu tarihi. Siparis teslim tarihleri sabit oldugu icin
+# "bugun" de sabit olmali; duvar saatiyle acik siparisler zamanla gecikmis
+# gorunur ve MRP senaryolari (eksik) sessizce kaybolur.
+DATA_AS_OF = date(2026, 8, 22)
 
 
 def _normalize(text: str) -> str:
@@ -259,6 +263,10 @@ class MockSAPBackend(SAPBackend):
         )
 
     # --- MRP ----------------------------------------------------------------
+    def today(self) -> date:
+        """MRP hesaplarinin referans gunu."""
+        return DATA_AS_OF
+
     def get_supply_demand(
         self,
         material_id: str,
@@ -273,7 +281,7 @@ class MockSAPBackend(SAPBackend):
                 f"Malzeme {mid} malzeme ana verisinde bulunamadi.", code="MM_MATNR_NOT_FOUND"
             )
         target_plant = plant or self.settings.sap.plant
-        today = date.today()
+        today = self.today()
         horizon = today + timedelta(days=horizon_days)
         unit = master.get("base_unit", "ST")
         raw = self._stock.get(mid, {})

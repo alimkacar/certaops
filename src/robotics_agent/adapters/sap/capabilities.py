@@ -502,9 +502,8 @@ def parse_metadata(edmx_xml: str) -> MetadataContract:
         elif tag == "Action":
             if element.attrib.get("Name"):
                 actions.append(element.attrib["Name"])
-        elif tag in {"Function", "FunctionImport"}:
-            if element.attrib.get("Name"):
-                functions.append(element.attrib["Name"])
+        elif tag in {"Function", "FunctionImport"} and element.attrib.get("Name"):
+            functions.append(element.attrib["Name"])
 
     contract.actions = tuple(sorted(set(actions)))
     contract.functions = tuple(sorted(set(functions)))

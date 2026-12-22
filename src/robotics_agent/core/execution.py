@@ -14,9 +14,12 @@ Eszamanlilik garantileri:
   - Baska bir yurutme lease tutuyorsa asla ikinci POST gonderilmez.
   - Lease devralindiginda once mutabakat denenir; kanitlanmadan yazilmaz.
 
-Timeout sonrasinda hemen tekrar POST edilmez. Idempotency kaydi `unknown`a
-alinir, business key ile read-back denenir, olusmussa mutabakat yapilir;
-olusmamissa ayni anahtarla kontrollu tekrar mumkundur.
+Sonucu bilinmeyen yazmada (timeout, kesinti, 500/502/503/504) hemen tekrar
+POST edilmez. Idempotency kaydi `unknown`a alinir, business key ile read-back
+denenir, olusmussa mutabakat yapilir; olusmamissa yalniz ayni anahtarla ve yeni
+bir mutabakattan sonra kontrollu tekrar mumkundur. Mutabakat yapilamiyorsa
+yazilmaz. Onay o anahtara bagli kalir (bkz. `core.idempotency`). Yalnizca
+SAP'in kesin reddettigi (4xx / is hatasi) yazma `failed` sayilir.
 """
 
 from __future__ import annotations
@@ -27,8 +30,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-import httpx
-
+from ..adapters.sap.errors import RETRYABLE_STATUS, SAPError
 from ..contracts import ExecutionContext
 from .approvals import ApprovalError, ApprovalStore
 from .audit import AuditLedger, sha256_of
@@ -132,12 +134,49 @@ class WriteOutcome:
         return {k: v for k, v in payload.items() if v is not None}
 
 
-# Hangi hatalar "sonuc bilinmiyor" sayilir: istek gitmis olabilir.
-_UNKNOWN_OUTCOME_ERRORS = (
-    httpx.TimeoutException,
-    httpx.RemoteProtocolError,
-    httpx.NetworkError,
-)
+# Gateway/sunucu hatasinda istek islenmis olabilir. 429 haric: istek reddedilmistir.
+_UNKNOWN_OUTCOME_STATUS = RETRYABLE_STATUS - {429}
+# HTTP durumu tasimayan ama yazmanin gerceklesmis olabilecegi SAP kodlari.
+_UNKNOWN_OUTCOME_CODES = frozenset({"EBAN_NO_DOCUMENT_NUMBER", "UNKNOWN"})
+
+
+def _definitely_rejected(exc: Exception) -> bool:
+    """SAP'in yazmayi kesin olarak yapmadigi durum mu?
+
+    Fail-closed: SAP'tan gelmeyen her hata (ag kesintisi, yanit ayristirma,
+    programlama hatasi) istek gittikten sonra olusmus olabilir.
+    """
+    if not isinstance(exc, SAPError):
+        return False
+    if exc.code in _UNKNOWN_OUTCOME_CODES:
+        return False
+    if exc.fault is not None:
+        status = exc.fault.http_status
+    else:
+        status = int(exc.code) if exc.code.isdigit() else 0
+    return status not in _UNKNOWN_OUTCOME_STATUS
+
+
+def _safe_verify(verify: Callable[[str], Verification], object_id: str) -> Verification:
+    """Read-back hatasi, olusmus belgenin kaydini kaybettirmemeli."""
+    try:
+        return verify(object_id)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("read-after-write yapilamadi (%s): %s", object_id, exc)
+        return Verification(verified=False, message=f"Belge geri okunamadi: {exc}")
+
+
+def _try_reconcile(
+    reconcile: Callable[[], tuple[str, dict[str, Any]] | None] | None,
+) -> tuple[bool, tuple[str, dict[str, Any]] | None]:
+    """(mutabakat yapilabildi mi, bulunan belge)."""
+    if reconcile is None:
+        return False, None
+    try:
+        return True, reconcile()
+    except Exception as exc:  # noqa: BLE001
+        log.warning("mutabakat yapilamadi: %s", exc)
+        return False, None
 
 
 @dataclass
@@ -190,8 +229,9 @@ class WriteGuard:
                 status="in_progress",
                 messages=[str(exc)],
                 remediation=(
-                    "Bu onay baska bir yurutmede kullaniliyor. Sonucunu bekleyin ve "
-                    "sap_reconcile_execution ile durumu dogrulayin; ikinci yazma denemeyin."
+                    "Bu onay baska bir yazmaya bagli. Ikinci yazma denemeyin; "
+                    "sap_reconcile_execution ile o islemin durumunu dogrulayin ve "
+                    "gerekiyorsa AYNI idempotency_key ile tekrar calistirin."
                 ),
             )
 
@@ -232,20 +272,26 @@ class WriteGuard:
         # Devralinan lease veya onceki denemenin kalintisi: once mutabakat.
         needs_recovery_check = (
             begin.outcome in {BeginOutcome.RECOVERED, BeginOutcome.RETRY}
-            and reconcile is not None
             and record.needs_reconciliation
         )
         if needs_recovery_check:
-            found = reconcile()
+            checked, found = _try_reconcile(reconcile)
+            if not checked:
+                reason = record.reason or "Onceki denemenin sonucu dogrulanamadi."
+                self.idempotency.mark_unknown(idempotency_key, tenant=tenant, reason=reason)
+                return self._unknown_outcome(
+                    tool, decision, digest, idempotency_key,
+                    "Mutabakat yapilamadi; onceki yazmanin sonucu bilinmiyor.", reason,
+                )
             if found is not None:
                 object_id, existing = found
-                verification = verify(object_id)
                 self.idempotency.complete(
                     idempotency_key,
                     tenant=tenant,
                     business_object_id=object_id,
                     result=existing,
                 )
+                verification = _safe_verify(verify, object_id)
                 self._consume_approval(decision)
                 self._audit("write.reconciled", tool, decision, digest, idempotency_key,
                             outcome="ok", after=existing)
@@ -264,16 +310,26 @@ class WriteGuard:
         started = time.perf_counter()
         try:
             business_object_id, raw_result = execute()
-        except _UNKNOWN_OUTCOME_ERRORS as exc:
+            if not business_object_id:
+                raise SAPError(
+                    "Yazma yaniti belge numarasi tasimiyor.", code="EBAN_NO_DOCUMENT_NUMBER"
+                )
+        except Exception as exc:  # noqa: BLE001 - sonuc siniflandirilir
             reason = f"{type(exc).__name__}: {exc}"
+            if _definitely_rejected(exc):
+                self.idempotency.fail(idempotency_key, tenant=tenant, reason=reason)
+                self._release_approval(decision)
+                self._audit("write.failed", tool, decision, digest, idempotency_key,
+                            outcome="error", detail={"error": reason})
+                raise
             self.idempotency.mark_unknown(idempotency_key, tenant=tenant, reason=reason)
-            recovered = reconcile() if reconcile is not None else None
+            _, recovered = _try_reconcile(reconcile)
             if recovered is not None:
                 object_id, existing = recovered
-                verification = verify(object_id)
                 self.idempotency.complete(
                     idempotency_key, tenant=tenant, business_object_id=object_id, result=existing
                 )
+                verification = _safe_verify(verify, object_id)
                 self._consume_approval(decision)
                 self._audit("write.reconciled_after_timeout", tool, decision, digest,
                             idempotency_key, outcome="ok", after=existing,
@@ -286,44 +342,28 @@ class WriteGuard:
                     messages=[f"Cagri kesildi ama islem SAP'ta olustu: {object_id}."],
                 )
             # Belge bulunamadi ama "yok" oldugu kanitlanmadi (eventual
-            # consistency): onay rezervasyonu birakilir, karar insana kalir.
-            self._release_approval(decision)
-            self._audit("write.unknown_outcome", tool, decision, digest, idempotency_key,
-                        outcome="needs_review", detail={"error": reason})
-            return WriteOutcome(
-                status="needs_review",
-                idempotency={"idempotency_key": idempotency_key, "status": "unknown"},
-                messages=[f"Yazma cagrisi kesildi, sonuc bilinmiyor: {reason}"],
-                remediation=(
-                    "Tekrar POST etmeyin. sap_reconcile_execution ile ayni idempotency_key "
-                    "uzerinden SAP'ta olusup olusmadigini kontrol edin."
-                ),
+            # consistency): onay bu anahtara bagli KALIR, karar insana gider.
+            return self._unknown_outcome(
+                tool, decision, digest, idempotency_key,
+                f"Yazma cagrisi kesildi, sonuc bilinmiyor: {reason}", reason,
             )
-        except Exception as exc:  # noqa: BLE001 - is/teknik hata modele aciklanmali
-            reason = f"{type(exc).__name__}: {exc}"
-            self.idempotency.fail(idempotency_key, tenant=tenant, reason=reason)
-            self._release_approval(decision)
-            self._audit("write.failed", tool, decision, digest, idempotency_key,
-                        outcome="error", detail={"error": reason})
-            raise
 
         duration_ms = (time.perf_counter() - started) * 1000
 
         # --- Verify (read-after-write) --------------------------------------
-        verification = verify(business_object_id)
         self.idempotency.complete(
             idempotency_key,
             tenant=tenant,
             business_object_id=business_object_id,
             result=raw_result,
         )
+        verification = _safe_verify(verify, business_object_id)
 
         # --- Onayi tuket (replay engeli) ------------------------------------
         self._consume_approval(decision)
 
-        status: WriteStatus = "created" if business_object_id else "needs_review"
         outcome = WriteOutcome(
-            status=status,
+            status="created",
             business_object_id=business_object_id,
             result=raw_result,
             verification=verification,
@@ -348,6 +388,28 @@ class WriteGuard:
             duration_ms=duration_ms,
         )
         return outcome
+
+    def _unknown_outcome(
+        self,
+        tool: str,
+        decision: PolicyDecision,
+        payload_sha256: str,
+        idempotency_key: str,
+        message: str,
+        reason: str,
+    ) -> WriteOutcome:
+        self._audit("write.unknown_outcome", tool, decision, payload_sha256, idempotency_key,
+                    outcome="needs_review", detail={"error": reason})
+        return WriteOutcome(
+            status="needs_review",
+            idempotency={"idempotency_key": idempotency_key, "status": "unknown"},
+            messages=[message],
+            remediation=(
+                "Yeni anahtarla POST etmeyin. sap_reconcile_execution ile ayni "
+                "idempotency_key uzerinden SAP'ta olusup olusmadigini kontrol edin; "
+                "olusmadiysa AYNI anahtarla tekrar calistirin."
+            ),
+        )
 
     # --- Onay yasam dongusu -------------------------------------------------
     def _consume_approval(self, decision: PolicyDecision) -> None:

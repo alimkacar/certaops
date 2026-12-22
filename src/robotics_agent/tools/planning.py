@@ -85,7 +85,8 @@ def sap_mrp_shortage_explain(
             "denial_code": "CAPABILITY_NOT_SUPPORTED",
         }
 
-    today = date.today()
+    # Sabit veri setli backend kendi referans gununu bildirir.
+    today = getattr(ctx.sap, "today", date.today)()
     extra_date = _parse_date(additional_demand_date) or today
     timeline: list[dict[str, Any]] = []
     for item in items:
@@ -166,6 +167,20 @@ def sap_mrp_shortage_explain(
         ]
     else:
         data["interpretation"] = "Incelenen ufukta kumulatif eksik olusmuyor."
+
+    # Teslim tarihi gecmis ama acik arz SAP MRP'de de egride kalir; fakat teyit
+    # edilmeden guvenilirse gercek bir eksigi gizler.
+    overdue = [
+        {"date": row["date"], "element_id": row["element_id"], "quantity": row["quantity"]}
+        for row in timeline
+        if row["quantity"] > 0 and row["element"] != "WB" and row["date"] < today.isoformat()
+    ]
+    if overdue:
+        data["overdue_supply"] = overdue[:5]
+        data["interpretation"] += (
+            f" DIKKAT: teslim tarihi gecmis {sum(r['quantity'] for r in overdue):g} birimlik "
+            "acik arz bu hesaba dahil; tedarikciden teyit alinmadan sonuca guvenmeyin."
+        )
 
     return ToolResult(
         data=data,

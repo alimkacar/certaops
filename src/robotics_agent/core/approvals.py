@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import logging
 import secrets
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -106,6 +106,29 @@ def _parse_dt(value: str | None) -> datetime | None:
         return None
     parsed = datetime.fromisoformat(value)
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def require_approver_org_scope(
+    approver: ActorContext, payload: Mapping[str, Any], *, settings: Any
+) -> None:
+    """Onaylayanin organizasyon kapsamini onaylanacak payload'a karsi denetler.
+
+    Payload'daki (ic ice) tesis/sirket kodu/satinalma organizasyonu degerleri,
+    hic verilmeyen alan icin sistem varsayilani kontrol edilir; kurallar policy
+    kapisininkiyle aynidir. Kapsam disinda `ApprovalError(code="ORG_SCOPE")`.
+    """
+    # policy bu modulu import ettigi icin burada import edilir.
+    from .policy import OrgDefaults, PolicyDecisionPoint
+
+    class _OrgScopedSpec:
+        applies_org_defaults = True
+
+    pdp = PolicyDecisionPoint(org_defaults=OrgDefaults.from_settings(settings))
+    violations = pdp._check_org_scope(approver, payload, spec=_OrgScopedSpec())  # noqa: SLF001
+    if violations:
+        raise ApprovalError(
+            "Onaylayanin yetki alani disinda: " + " ".join(violations), code="ORG_SCOPE"
+        )
 
 
 class ApprovalStore:
@@ -257,6 +280,17 @@ class ApprovalStore:
 
         # SoD: talebi hazirlayan kisi kendi talebini onaylayamaz.
         approver_subjects = {a.subject for a in record.approvers}
+        if record.requested_by:
+            if record.requested_by in approver_subjects:
+                raise ApprovalError(
+                    "Gorevler ayrimi (SoD): talebi hazirlayan onaylayanlar arasinda olamaz.",
+                    code="SOD_VIOLATION",
+                )
+            if actor.subject != record.requested_by:
+                raise ApprovalError(
+                    "Onay baska bir kullanicinin talebi icin verilmis.",
+                    code="REQUESTER_MISMATCH",
+                )
         if actor.subject in approver_subjects and len(approver_subjects) == 1:
             raise ApprovalError(
                 "Gorevler ayrimi (SoD): yurutucu ile tek onaylayan ayni kisi olamaz.",

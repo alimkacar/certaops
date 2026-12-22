@@ -21,6 +21,7 @@ from robotics_agent.contracts import (
     RiskTier,
 )
 from robotics_agent.core import OrgDefaults, PolicyDecisionPoint
+from robotics_agent.core.approvals import ApprovalError, require_approver_org_scope
 from robotics_agent.sap import build_backend
 from robotics_agent.tools import ToolContext, load_all_tools
 
@@ -221,6 +222,29 @@ def test_restricted_actor_cannot_slip_plant_into_pr_items(settings, restricted, 
     )
     assert result["denial_code"] == "ORG_SCOPE"
     assert result["remediation"]
+
+
+@pytest.mark.parametrize(
+    "bare",
+    [
+        {"material_id": "SFT-SCN-270", "quantity": 1},
+        {"material_id": "SFT-SCN-270", "quantity": 1, "plant": ""},
+        # Handler yalniz `plant` anahtarini okur; `PLANT` varsayilana duser.
+        {"material_id": "SFT-SCN-270", "quantity": 1, "PLANT": "2200"},
+    ],
+)
+def test_sibling_item_plant_does_not_hide_default_plant(pdp, settings, restricted, bare):
+    """Bir kalemin tesis vermesi, digerinin varsayilan tesisini gizleyemez.
+
+    Sonuc kapisi (`result_org_violations`) yazmada gec kalir: karar handler'dan
+    ONCE verilmelidir. Onaylayan icin de ayni kural gecerlidir.
+    """
+    payload = {"items": [{"material_id": "SFT-SCN-270", "quantity": 1, "plant": "2200"}, bare]}
+    decision = pdp.evaluate(_Spec(), payload, _execution(restricted))
+    assert decision.denial_code == "ORG_SCOPE"
+    with pytest.raises(ApprovalError) as exc:
+        require_approver_org_scope(restricted, payload, settings=settings)
+    assert exc.value.code == "ORG_SCOPE"
 
 
 def test_registered_sap_tools_declare_org_scope():

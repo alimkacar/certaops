@@ -20,13 +20,14 @@ from ..contracts import (
     DETAIL_SCHEMA,
     SCOPE_AUDIT_READ,
     SCOPE_PLATFORM_READ,
+    SCOPE_PR_APPROVE,
     SCOPE_SAP_READ,
     EvidenceAccessDenied,
     RiskTier,
     page_limit,
     resolve_detail,
 )
-from ..core import plan_agents
+from ..core import IdempotencyRecord, plan_agents
 from ..core.domain_profiles import PACK_TO_AGENT, subsumed_packs
 from ..privacy import DataClass
 from .registry import ToolContext, tool
@@ -354,6 +355,20 @@ def sap_get_execution_audit(
 
 
 # ---------------------------------------------------------------------------
+# Mutabakat erisimi: kaydin sahibi veya onay yetkilisi durumu degistirebilir;
+# denetim yetkisi yalniz goruntuler.
+def _owns_record(ctx: ToolContext, record: IdempotencyRecord) -> bool:
+    """Kayit bu actor'un mu? Sahip, kaydi acan yurutmenin audit izinden bulunur."""
+    assert ctx.audit and ctx.actor
+    if not record.execution_id:
+        return False
+    return any(
+        (entry.get("actor") or {}).get("subject") == ctx.actor.subject
+        and (entry.get("actor") or {}).get("tenant") == ctx.actor.tenant
+        for entry in ctx.audit.chain(record.execution_id)
+    )
+
+
 @tool(
     name="sap_reconcile_execution",
     group="platform",
@@ -364,7 +379,8 @@ def sap_get_execution_audit(
     description=(
         "Timeout veya kesinti sonrasi bir yazma isleminin SAP'ta gercekten olusup olusmadigini "
         "business key/idempotency anahtari uzerinden kontrol eder. TEKRAR POST ETMEZ. "
-        "Duplicate belge riskini kaldirmanin dogru yolu budur: once oku, sonra karar ver."
+        "Duplicate belge riskini kaldirmanin dogru yolu budur: once oku, sonra karar ver. "
+        "Yalniz kendi kayitlariniz; baskasininki icin onay veya denetim yetkisi gerekir."
     ),
     input_schema={
         "type": "object",
@@ -387,8 +403,15 @@ def sap_reconcile_execution(
     assert ctx.idempotency and ctx.actor
     tenant = ctx.actor.tenant
 
+    can_resolve_all = ctx.actor.has_scope(SCOPE_PR_APPROVE)
+    can_view_all = can_resolve_all or ctx.actor.has_scope(SCOPE_AUDIT_READ)
+
     if list_pending or not idempotency_key:
-        pending = ctx.idempotency.pending(tenant=tenant)
+        pending = [
+            r
+            for r in ctx.idempotency.pending(tenant=tenant, limit=500)
+            if can_view_all or _owns_record(ctx, r)
+        ][:50]
         return {
             "pending_count": len(pending),
             "pending": [r.to_dict() for r in pending],
@@ -403,6 +426,15 @@ def sap_reconcile_execution(
             "conclusion": "Bu anahtarla baslatilmis bir yazma yok; islem hic denenmemis.",
         }
 
+    owner = _owns_record(ctx, record)
+    if not (owner or can_view_all):
+        return {
+            "idempotency_key": idempotency_key,
+            "error": "Bu yazma kaydi baska bir kullaniciya ait.",
+            "denial_code": "NOT_RECORD_OWNER",
+            "remediation": "Kaydin sahibi veya onay yetkilisi mutabakat calistirmali.",
+        }
+
     payload: dict[str, Any] = {"idempotency_key": idempotency_key, **record.to_dict()}
 
     if record.is_completed:
@@ -410,6 +442,12 @@ def sap_reconcile_execution(
             f"Islem tamamlanmis: {record.business_object_id}. Yeni belge olusturmayin."
         )
         payload["safe_to_retry"] = False
+        return payload
+
+    if not (owner or can_resolve_all):
+        payload["conclusion"] = (
+            "Sonuc bekliyor. Mutabakati kaydin sahibi veya onay yetkilisi calistirmali."
+        )
         return payload
 
     finder = getattr(ctx.sap, "find_purchase_requisition_by_reference", None)

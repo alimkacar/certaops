@@ -90,19 +90,6 @@ def test_structured_preview_parses_a_json_result(monkeypatch, tmp_path, principa
     assert body["stages"] == [{"stage": "Talep", "count": 1}]
 
 
-@pytest.mark.xfail(
-    reason=(
-        "BILINEN KUSUR: mask_text icindeki telefon deseni "
-        "`(?<!\\d)(\\+?\\d[\\d\\s()-]{8,}\\d)(?!\\d)` ayraci olmayan 10 haneli "
-        "sayilari da yakaliyor. SAP siparis (45xxxxxxxx) ve fatura (51xxxxxxxx) "
-        "numaralari bu yuzden '***' oluyor; 8 haneli talep numaralari etkilenmiyor. "
-        "Bu kusur `result_json`dan ONCE de vardi: `truncate_preview` ayni "
-        "`mask_text`i cagirdigi icin mevcut /chat onizlemeleri de belge "
-        "numaralarini maskeliyor. Duzeltme: telefon desenini en az bir ayrac "
-        "(+, bosluk, parantez, tire) isteyecek sekilde daraltmak.",
-    ),
-    strict=True,
-)
 def test_sap_document_numbers_should_survive_masking(monkeypatch, tmp_path, principals_file):
     """Belge numarasi is anahtaridir; maskelenirse karar verilemez.
 

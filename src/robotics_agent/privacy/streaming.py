@@ -14,36 +14,84 @@ sey IBAN, kart numarasi ve e-posta icin de gecerlidir.
 
 Cozum
 -----
-`StreamSanitizer` bir **tampon** tutar ve yalnizca "artik hicbir desenin
-icine dusmeyecegi kesin olan" on eki yayimlar:
+Metni sabit bir noktadan kesmek de saglam degildir: kesim bir IBAN'in veya
+Bearer token'in ortasina denk gelirse iki yari AYRI temizlenir ve ikisi de
+ham cikar. Bu yuzden `StreamSanitizer` yalnizca **guvenli sinirda** keser:
 
-  1. Gelen parca tampona eklenir.
-  2. Tamponun sonundan `LOOKBEHIND` karakterlik bir kuyruk AYRILIR ve
-     bekletilir - bir sonraki parcayla birlesip desen olusturabilir.
-  3. Kalan on ek temizlenir ve yayimlanir.
-  4. Akis bitince (`flush`) kuyruk da temizlenip yayimlanir.
+  1. Sinir bir bosluktan hemen sonradir.
+  2. Bosluktan onceki son karakter hicbir desenin bosluk uzerinden devam
+     edebilecegi bir karakter degildir (rakam, buyuk A-Z, `()+-`) ve son
+     sozcuk `bearer`/`basic` degildir. E-posta ve token desenleri bosluk
+     icermez; uzunluklari sinirsiz olsa da bolunmezler.
+  3. On ekin sonunda, sonradan gelecek bir baglam sozcuguyle ("vergi")
+     yeniden siniflanabilecek uzun sayi yoktur.
 
-Yayimlanan her parca `sanitize_text`ten gecer; yani akis yolu, tek seferlik
-yolun sagladigi garantiyi ZAYIFLATMAZ - yalnizca gecikmeyi kullaniciya
-dagitir.
+Guvenli sinir yoksa metin bekletilir; en kotu durumda her sey `flush`ta
+cikar. Gecikme kabul edilebilir, sizinti edilemez.
 
-Bir ek incelik: temizleyici bir sirri maskeye cevirdiginde metnin uzunlugu
-degisebilir. Bu yuzden tampon "ham" tutulur ve her yayimda YALNIZ o yayimin
-on eki temizlenir; daha once yayimlanmis metin bir daha islenmez.
+Onceki parcalar temizlemeye **baglam** olarak geri verilir (vergi numarasi
+karari cevredeki sozcuklere bakar); yayimlanan sey yalnizca yeni kisimdir.
+Boylece parcalarin birlesimi tek seferlik `sanitize_text` ciktisina esittir.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from ..contracts import ActorContext
-from .output import sanitize_text
+from .dlp import _BEARER, _IBAN, _INVISIBLE
+from .output import REDACTED, sanitize_text
 
-#: Iki parcaya bolunmus bir sirri yakalayabilmek icin bekletilen kuyruk.
-#: En uzun ilgi alani olan desenden (IBAN ~34, kart 19, uzun API anahtarlari
-#: ~64) rahatca buyuk secilir; maliyeti yalnizca bu kadar karakterin bir
-#: parca gecikmesidir.
+#: Ek temkin payi: tamponun sonundaki bu kadar karakter her zaman bekletilir.
+#: Guvenligi saglayan bu pay degil, `_sinir_guvenli` kuralidir.
 LOOKBEHIND = 96
+
+#: Baglam olarak saklanan temizlenmis metnin asgari uzunlugu. DLP'nin en genis
+#: baglam penceresinden (vergi no: 32 karakter) rahatca buyuktur.
+_BAGLAM_UZUNLUGU = 64
+
+#: Bir adayin pahali (tam temizleme gerektiren) denetimi icin ust sinir.
+_AZAMI_DENEME = 8
+
+_BEARER_SOZCUGU = re.compile(r"(?i)\b(?:bearer|basic)$")
+_UZUN_SAYI = re.compile(r"\d{10}")
+#: Vergi baglami eslesmenin 16 karakter sonrasina bakar; bu pay ondan genistir.
+_SAYI_PENCERESI = 96
+
+
+def _desen_surebilir(metin: str, son: int) -> bool:
+    """`metin[:son]` bosluk uzerinden devam edebilecek bir desenin ortasinda mi?
+
+    Geriye dogru yurunur ve on ek kopyalanmaz: her bosluk bir aday oldugu icin
+    kopyalamak uzun akislarda karesel maliyet uretirdi.
+    """
+    i = son - 1
+    while i >= 0 and (metin[i].isspace() or _INVISIBLE.match(metin[i])):
+        i -= 1
+    if i < 0:
+        return False
+    karakter = metin[i]
+    if karakter.isdigit() or "A" <= karakter <= "Z" or karakter in "()+-":
+        return True
+    sozcuk: list[str] = []
+    while i >= 0 and len(sozcuk) < 7:
+        if not _INVISIBLE.match(metin[i]):
+            sozcuk.append(metin[i])
+        i -= 1
+    return _BEARER_SOZCUGU.search("".join(reversed(sozcuk))) is not None
+
+
+def _sayi_bekliyor(onek: str) -> bool:
+    """Arkadan gelecek "vergi" gibi bir sozcuk on ekteki bir sayiyi D3 yapabilir mi?
+
+    Denetim HAM metinde yapilir: temizlenmis on ekte sayiyi telefon/e-posta
+    kurali yutmus olabilir, oysa tam metinde vergi kurali onlardan once
+    calisir. Vergi kuralindan once metni kisaltan uzun desenler (token, IBAN)
+    burada da kisaltilir ki pencere gercek mesafeyi olcsun.
+    """
+    govde = _IBAN.sub("*", _BEARER.sub("*", _INVISIBLE.sub("", onek)))
+    return _UZUN_SAYI.search(govde[-_SAYI_PENCERESI:]) is not None
 
 
 class StreamSanitizer:
@@ -76,6 +124,8 @@ class StreamSanitizer:
         self._purpose = purpose
         self._lookbehind = max(0, lookbehind)
         self._buffer = ""
+        # Yayimlanmis son ham parcalar; yalniz temizleme baglami olarak kullanilir.
+        self._context: list[str] = []
         self._closed = False
 
     def feed(self, chunk: str) -> str:
@@ -85,18 +135,60 @@ class StreamSanitizer:
         if not chunk:
             return ""
         self._buffer += chunk
-        if len(self._buffer) <= self._lookbehind:
-            # Henuz guvenle yayimlanabilecek bir on ek yok.
-            return ""
-        cut = len(self._buffer) - self._lookbehind
-        prefix, self._buffer = self._buffer[:cut], self._buffer[cut:]
-        return self._clean(prefix)
+        context = "".join(self._context)
+        context_out = self._clean(context)
+        pencere = context + self._buffer
+        denemeler = 0
+        for cut in range(len(self._buffer) - self._lookbehind, 0, -1):
+            if not self._buffer[cut - 1].isspace():
+                continue
+            if _desen_surebilir(pencere, len(context) + cut):
+                continue
+            onek = pencere[: len(context) + cut]
+            if _sayi_bekliyor(onek):
+                continue
+            temiz = self._clean(onek)
+            denemeler += 1
+            if self._sinir_guvenli(temiz, context_out):
+                self._remember(self._buffer[:cut])
+                self._buffer = self._buffer[cut:]
+                return temiz[len(context_out) :]
+            if denemeler >= _AZAMI_DENEME:
+                break
+        return ""
 
     def flush(self) -> str:
         """Akis bitti: bekletilen kuyrugu temizleyip dondurur."""
         self._closed = True
         tail, self._buffer = self._buffer, ""
-        return self._clean(tail)
+        if not tail:
+            return ""
+        context = "".join(self._context)
+        context_out = self._clean(context)
+        temiz = self._clean(context + tail)
+        if not temiz.startswith(context_out):
+            # Olmamasi gereken durum: fail-closed, ham kuyruk disariya cikmaz.
+            return REDACTED
+        return temiz[len(context_out) :]
+
+    @staticmethod
+    def _sinir_guvenli(temiz: str, context_out: str) -> bool:
+        if not temiz.startswith(context_out) or temiz == REDACTED:
+            return False
+        # Temizleme onceki kurallarin ciktisi uzerinde de calisir: maskeleme
+        # sonrasi son karakter yeniden denetlenir. Uretilen takma kimlikler de
+        # rakam dizisi tasiyabilir ve vergi kuralina yeniden takilabilir.
+        if _desen_surebilir(temiz, len(temiz)):
+            return False
+        return _UZUN_SAYI.search(temiz[-_SAYI_PENCERESI:]) is None
+
+    def _remember(self, segment: str) -> None:
+        self._context.append(segment)
+        while (
+            len(self._context) > 1
+            and len(self._clean("".join(self._context[1:]))) >= _BAGLAM_UZUNLUGU
+        ):
+            self._context.pop(0)
 
     def _clean(self, text: str) -> str:
         if not text:

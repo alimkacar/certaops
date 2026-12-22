@@ -1501,11 +1501,9 @@ def sap_pr_submit(
     def reconcile() -> tuple[str, dict[str, Any]] | None:
         finder = getattr(ctx.sap, "find_purchase_requisition_by_reference", None)
         if finder is None:
-            return None
-        try:
-            return finder(idempotency_key)
-        except SAPNotSupported:
-            return None
+            raise SAPNotSupported("find_purchase_requisition_by_reference")
+        # `SAPNotSupported` yutulmaz: "arayamiyorum", "belge yok" demek degildir.
+        return finder(idempotency_key)
 
     outcome = guard.run(
         tool="sap_pr_submit",

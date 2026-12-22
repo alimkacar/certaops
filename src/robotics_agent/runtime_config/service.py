@@ -338,7 +338,8 @@ class ConfigService:
                     f"'{SCOPE_PLATFORM_CONFIG}' kapsami gerekiyor.",
                 )
             bekleyen.pop(kayit["key"], None)
-        self._save(read_overrides(), bekleyen)
+            # Kaydetme de kilit icinde: aksi halde araya giren onay ezilir.
+            self._save(read_overrides(), bekleyen)
         self._audit_event(
             "platform.config.cancelled", kayit["key"], kayit.get("before"),
             kayit.get("value"), actor, outcome="cancelled", change_id=change_id,

@@ -31,6 +31,35 @@ def test_mrp_explains_shortage_source(ctx, run_tool):
     assert {"SH", "VC"} & elements  # emniyet stogu / rezervasyon talebi
 
 
+def test_mock_mrp_sonucu_duvar_saatinden_bagimsiz(ctx, run_tool, monkeypatch):
+    """Mock veri sabit tarihlidir; saati de veriyle birlikte sabit olmali."""
+    from datetime import date
+
+    from robotics_agent.sap import mock
+
+    class Gelecek(date):
+        @classmethod
+        def today(cls):
+            return date(2030, 1, 1)
+
+    monkeypatch.setattr(mock, "date", Gelecek)
+    result = run_tool("sap_mrp_shortage_explain", ctx, material_id="HD-GEAR-CSF25-100")
+    assert result["has_shortage"] is True
+    assert "overdue_supply" not in result
+
+
+def test_gecikmis_acik_siparis_arz_sayilirken_isaretlenir(ctx, run_tool, monkeypatch):
+    """Teslim tarihi gecmis PO eksigi gizleyebilir; sonuc bunu soylemeli."""
+    from datetime import date
+
+    monkeypatch.setattr(ctx.sap, "today", lambda: date(2026, 12, 22), raising=False)
+    result = run_tool("sap_mrp_shortage_explain", ctx, material_id="HD-GEAR-CSF25-100")
+    assert result["overdue_supply"] == [
+        {"date": "2026-09-18", "element_id": "4500018821", "quantity": 24.0}
+    ]
+    assert "teslim tarihi gecmis" in result["interpretation"]
+
+
 def test_mrp_timeline_is_cumulative(ctx, run_tool):
     result = run_tool("sap_mrp_shortage_explain", ctx, material_id="HD-GEAR-CSF25-100")
     timeline = result["timeline"]
