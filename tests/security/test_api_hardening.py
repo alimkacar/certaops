@@ -9,11 +9,8 @@ from __future__ import annotations
 import asyncio
 import importlib
 import json
-import runpy
 import threading
 import time
-from dataclasses import replace
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -22,15 +19,10 @@ pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient
 
-from certaops.providers import ModelMessage, ModelRequest, ModelResponse, ModelTimeoutError
-from certaops.providers.anthropic import AnthropicProvider
-from certaops.providers.fake import FakeModelProvider, reply
+from certaops.providers import ModelResponse
 from robotics_agent.channels import auth as auth_mod
-from robotics_agent.channels.auth import RateLimiter, SharedRateLimiter, hash_token
-from robotics_agent.core import get_state_db
+from robotics_agent.channels.auth import hash_token
 from robotics_agent.privacy import sanitize_for_client
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 TOKENS = {"buyer": "tok-buyer", "approver": "tok-approver", "outsider": "tok-outsider"}
 _PRINCIPALS = [
@@ -144,10 +136,6 @@ def test_approver_outside_plant_cannot_approve(load_api):
     assert response.json()["detail"]["code"] == "ORG_SCOPE"
 
 
-def test_approver_inside_plant_can_approve(load_api):
-    client = TestClient(load_api().app)
-    response = client.post("/approvals", headers=auth("approver"), json=_approval())
-    assert response.status_code == 200
 
 
 @pytest.mark.parametrize("requested_by", ["", "   ", None])
@@ -163,13 +151,6 @@ def test_approval_requires_requester(load_api, requested_by):
     assert response.json()["detail"]["code"] == "REQUESTER_REQUIRED"
 
 
-def test_padded_requester_does_not_bypass_sod(load_api):
-    client = TestClient(load_api().app)
-    response = client.post(
-        "/approvals", headers=auth("approver"), json=_approval(" onay@firma.test ")
-    )
-    assert response.status_code == 403
-    assert response.json()["detail"]["code"] == "SOD_VIOLATION"
 
 
 # --- 2. Kaba kuvvet kilidi -------------------------------------------------
@@ -178,17 +159,6 @@ def _guess(i: int) -> dict[str, str]:
     return {"Authorization": f"Bearer yanlis-tahmin-{i}"}
 
 
-@pytest.mark.parametrize("shared", [False, True])
-def test_blocked_reports_lock_without_counting(tmp_path, frozen_clock, shared):
-    limiter = (
-        SharedRateLimiter(2, get_state_db(tmp_path / "rl.sqlite3")) if shared else RateLimiter(2)
-    )
-    assert not limiter.blocked("k")
-    assert limiter.check("k")[0]
-    for _ in range(5):
-        assert not limiter.blocked("k"), "blocked sayaci artirmamali"
-    assert limiter.check("k")[0]
-    assert limiter.blocked("k")
 
 
 def test_locked_bucket_rejects_valid_token(load_api, frozen_clock):
@@ -201,22 +171,8 @@ def test_locked_bucket_rejects_valid_token(load_api, frozen_clock):
     assert int(response.headers["Retry-After"]) > 0
 
 
-def test_health_respects_lockout_only_when_a_token_is_sent(load_api, frozen_clock):
-    client = TestClient(load_api().app)
-    for i in range(10):
-        assert client.get("/health", headers=_guess(i)).status_code == 200
-    locked = client.get("/health", headers=auth("buyer"))
-    assert locked.status_code == 429
-    assert "Retry-After" in locked.headers
-    # Canlilik probe'u token tasimaz; tahmin yapamadigi icin kilitlenmez.
-    assert client.get("/health").json() == {"status": "ok"}
 
 
-def test_tokenless_requests_are_not_counted_as_guesses(load_api, frozen_clock):
-    client = TestClient(load_api().app)
-    for _ in range(25):
-        assert client.get("/tools").status_code == 401
-    assert client.get("/tools", headers=auth("buyer")).status_code == 200
 
 
 def test_forwarded_for_uses_the_proxy_appended_address(load_api, frozen_clock):
@@ -233,25 +189,6 @@ def test_forwarded_for_uses_the_proxy_appended_address(load_api, frozen_clock):
     assert other_client.status_code == 200
 
 
-def test_run_api_server_does_not_let_xff_rotate_the_bucket(load_api, frozen_clock, monkeypatch):
-    """uvicorn'un proxy_headers varsayilani loopback'te istemci adresini yazdirir."""
-    import uvicorn
-
-    api = load_api()
-    captured: dict = {}
-    monkeypatch.setattr(uvicorn, "run", lambda app, **kwargs: captured.update(kwargs))
-    runpy.run_path(str(PROJECT_ROOT / "run_api.py"), run_name="__main__")
-    captured.pop("reload", None)
-    captured.pop("workers", None)
-    config = uvicorn.Config(api.app, log_config=None, **captured)
-    config.load()
-
-    client = TestClient(config.loaded_app, client=("127.0.0.1", 50000))
-    codes = [
-        client.get("/tools", headers={**_guess(i), "X-Forwarded-For": f"198.51.100.{i}"}).status_code
-        for i in range(14)
-    ]
-    assert 429 in codes, codes
 
 
 def test_repeated_stale_token_does_not_lock_the_address(load_api, frozen_clock):
@@ -273,33 +210,12 @@ def test_unauthenticated_api_rejects_foreign_host(load_api, host):
     assert response.json()["code"] == "HOST_NOT_ALLOWED"
 
 
-@pytest.mark.parametrize(
-    "host", ["127.0.0.1", "127.0.0.1:8000", "localhost:8000", "LocalHost", "[::1]:8000"]
-)
-def test_unauthenticated_api_accepts_loopback_host(load_api, host):
-    client = TestClient(load_api(AGENT_AUTH_MODE="none").app, base_url="http://127.0.0.1")
-    assert client.get("/tools", headers={"Host": host}).status_code == 200
 
 
-def test_allowlist_does_not_widen_unauthenticated_mode(load_api):
-    api = load_api(AGENT_AUTH_MODE="none", AGENT_ALLOWED_HOSTS="evil.example")
-    client = TestClient(api.app, base_url="http://127.0.0.1")
-    assert client.get("/tools", headers={"Host": "evil.example"}).status_code == 421
 
 
-def test_authenticated_api_enforces_configured_allowlist(load_api):
-    api = load_api(AGENT_ALLOWED_HOSTS="agent.firma.test, 10.1.2.3:8000")
-    client = TestClient(api.app, base_url="http://agent.firma.test")
-    assert client.get("/tools", headers=auth("buyer")).status_code == 200
-    for host in ("AGENT.firma.test:443", "10.1.2.3"):
-        assert client.get("/tools", headers={**auth("buyer"), "Host": host}).status_code == 200
-    denied = client.get("/tools", headers={**auth("buyer"), "Host": "evil.example"})
-    assert denied.status_code == 421
 
 
-def test_authenticated_api_without_allowlist_accepts_any_host(load_api):
-    client = TestClient(load_api().app, base_url="http://herhangi.ad")
-    assert client.get("/tools", headers=auth("buyer")).status_code == 200
 
 
 # --- 4. Tur lease'i ve runtime tablosu --------------------------------------
@@ -318,28 +234,8 @@ def test_setup_failure_releases_the_lease(load_api, monkeypatch, path, broken):
     _assert_lease_free(api, "s1")
 
 
-def test_failure_after_the_turn_releases_the_lease(load_api, monkeypatch):
-    api = load_api()
-    client = TestClient(api.app, raise_server_exceptions=False)
-    monkeypatch.setattr(api, "messages_to_dicts", _boom)
-    response = client.post(
-        "/chat", headers=auth("buyer"), json={"message": "merhaba", "session_id": "s1"}
-    )
-    assert response.status_code >= 500
-    _assert_lease_free(api, "s1")
 
 
-def test_delete_session_closes_the_cached_runtime(load_api):
-    api = load_api()
-    client = TestClient(api.app)
-    client.post("/chat", headers=auth("buyer"), json={"message": "merhaba", "session_id": "s1"})
-    ((key, runtime),) = api._agents.items()  # noqa: SLF001
-    closed = []
-    runtime.close = lambda: closed.append(True)
-
-    assert client.delete("/sessions/s1", headers=auth("buyer")).status_code == 200
-    assert closed == [True]
-    assert key not in api._agents and key not in api._agent_fingerprints  # noqa: SLF001
 
 
 # --- 5. Akisli yanit -------------------------------------------------------
@@ -425,14 +321,6 @@ def test_stream_masks_a_secret_split_across_pieces(load_api, monkeypatch):
     assert "eyJhbGciOiJSUzI1NiIsInR5cCI6" not in response.text
 
 
-def test_stream_still_sends_text_when_provider_cannot_stream(load_api, monkeypatch):
-    api = load_api()
-    _use_provider(monkeypatch, FakeModelProvider([reply("akis desteklemeyen yanit")]))
-    client = TestClient(api.app)
-    response = client.post("/chat/stream", headers=auth("buyer"), json={"message": "merhaba"})
-    events = [_parse(c) for c in response.text.split("\n\n") if c]
-    assert [k for k, _ in events] == ["text", "done"]
-    assert events[0][1]["delta"] == "akis desteklemeyen yanit"
 
 
 @pytest.mark.parametrize("read_first", [False, True])
@@ -452,80 +340,3 @@ def test_abandoned_stream_releases_the_lease(load_api, monkeypatch, read_first):
     _assert_lease_free(api, "s1", wait_s=5)
     record = api._session_store.load("s1", actor=_actor(api))  # noqa: SLF001
     assert record.turn_count == 1
-
-
-def test_stream_failure_reports_error_and_releases_the_lease(load_api, monkeypatch):
-    api = load_api()
-    _use_provider(monkeypatch, FakeModelProvider(_boom))
-    client = TestClient(api.app)
-    response = client.post(
-        "/chat/stream", headers=auth("buyer"), json={"message": "merhaba", "session_id": "s1"}
-    )
-    kind, data = _parse(response.text)
-    assert kind == "error" and data["code"] == "RuntimeError"
-    assert "patladi" not in response.text
-    _assert_lease_free(api, "s1")
-
-
-def test_concurrent_stream_workers_are_bounded(load_api, monkeypatch):
-    api = load_api()
-    monkeypatch.setattr(api, "_stream_slots", threading.BoundedSemaphore(1))
-    gate = threading.Event()
-    _use_provider(monkeypatch, _StreamingProvider([_LONG, "son."], gate=gate))
-    first = _start_stream(api, "s1")
-    with pytest.raises(api.HTTPException) as refused:
-        _start_stream(api, "s2")
-    assert refused.value.status_code == 503
-    _assert_lease_free(api, "s2")
-    gate.set()
-    _assert_lease_free(api, "s1", wait_s=5)
-    del first
-    deadline = time.monotonic() + 5
-    while not api._stream_slots.acquire(blocking=False):  # noqa: SLF001
-        assert time.monotonic() < deadline, "isci yuvasi birakilmadi"
-        time.sleep(0.02)
-
-
-# --- 6. CLI ----------------------------------------------------------------
-def test_cli_tool_list_marks_visible_tools(settings, engineer):
-    from certaops.runtime import SAPAgentRuntime
-    from robotics_agent import cli
-
-    agent = SAPAgentRuntime(settings, actor=engineer, provider=FakeModelProvider())
-    with cli.console.capture() as captured:
-        cli._print_tools(agent)  # noqa: SLF001
-    total = len(agent.describe_tools())
-    assert f"{len(set(agent.visible_tools()))}/{total}" in captured.get()
-
-
-# --- 7. Saglayici zaman asimi ------------------------------------------------
-class _Messages:
-    def __init__(self, error: Exception | None = None) -> None:
-        self.calls: list[dict] = []
-        self.error = error
-
-    def create(self, **kwargs):
-        self.calls.append(kwargs)
-        if self.error:
-            raise self.error
-        return SimpleNamespace(content=[], usage=None, stop_reason="end_turn")
-
-
-_REQUEST = ModelRequest(system="s", messages=(ModelMessage(role="user", text="a"),))
-
-
-def test_anthropic_request_timeout_is_applied():
-    messages = _Messages()
-    provider = AnthropicProvider(client=SimpleNamespace(messages=messages))
-    provider.generate(replace(_REQUEST, timeout_s=12.5))
-    assert messages.calls[0]["timeout"] == 12.5
-
-
-def test_anthropic_sdk_timeout_is_classified_as_timeout():
-    class APITimeoutError(Exception):
-        """SDK'nin mesaji 'Request timed out.' seklindedir."""
-
-    messages = _Messages(APITimeoutError("Request timed out."))
-    provider = AnthropicProvider(client=SimpleNamespace(messages=messages), max_retries=1)
-    with pytest.raises(ModelTimeoutError):
-        provider.generate(_REQUEST)

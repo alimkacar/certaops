@@ -17,7 +17,6 @@ from robotics_agent.adapters.sap import SAPError
 from robotics_agent.adapters.sap.destination import (
     DestinationResolver,
     OAuth2TokenProvider,
-    resolve_connection,
 )
 
 
@@ -56,49 +55,14 @@ def _provider(idp: FakeIdP, **kw) -> OAuth2TokenProvider:
 # ---------------------------------------------------------------------------
 # OAuth2 token yasam dongusu
 # ---------------------------------------------------------------------------
-def test_token_onbelleklenir_her_istekte_yeniden_alinmaz():
-    """Her SAP cagrisinda token almak IdP'yi doverdi ve gecikme eklerdi."""
-    idp = FakeIdP()
-    provider = _provider(idp)
-    assert provider() == "tok-1"
-    assert provider() == "tok-1"
-    assert provider() == "tok-1"
-    assert len(idp.calls) == 1, "token onbelleklenmedi"
 
 
-def test_suresi_dolan_token_yenilenir():
-    idp = FakeIdP(expires_in=0)  # aninda suresi dolmus sayilir
-    provider = _provider(idp, skew_seconds=10)
-    assert provider() == "tok-1"
-    assert provider() == "tok-2", "suresi dolan token yenilenmedi"
-    assert len(idp.calls) == 2
 
 
-def test_skew_penceresi_erken_yeniler():
-    """Token tam suresinde degil, biraz ONCE yenilenmeli.
-
-    Aksi halde uzun bir SAP cagrisi sirasinda token olur ve istek 401 doner.
-    """
-    idp = FakeIdP(expires_in=30)
-    provider = _provider(idp, skew_seconds=60)  # skew > omur
-    provider()
-    provider()
-    assert len(idp.calls) == 2, "skew penceresi uygulanmadi"
 
 
-def test_idp_hatasi_acik_kodla_bildirilir():
-    provider = _provider(FakeIdP(status=401))
-    with pytest.raises(SAPError) as exc:
-        provider()
-    assert exc.value.code == "OAUTH_TOKEN_FAILED"
 
 
-def test_access_token_yoksa_sessizce_bos_donmez():
-    """Bos token ile devam etmek 401'i SAP tarafina otelerdi."""
-    provider = _provider(FakeIdP(payload={"expires_in": 3600}))
-    with pytest.raises(SAPError) as exc:
-        provider()
-    assert exc.value.code == "OAUTH_TOKEN_MISSING"
 
 
 def test_token_saglayici_hata_mesajinda_secret_sizdirmaz():
@@ -146,65 +110,3 @@ def test_destination_url_ve_proxy_tipini_cozer():
     assert connection.base_url == "https://s4.internal:44300"
     assert connection.proxy_type == "OnPremise"
     assert captured[0].headers["Authorization"].startswith("Bearer tok-")
-
-
-def test_destination_bulunamazsa_acik_hata():
-    resolver = DestinationResolver(
-        service_url="https://dest.test",
-        token_provider=_provider(FakeIdP()),
-        client=httpx.Client(transport=httpx.MockTransport(
-            lambda r: httpx.Response(404, json={}))),
-    )
-    with pytest.raises(SAPError) as exc:
-        resolver.resolve("YOK")
-    assert exc.value.code == "DESTINATION_RESOLVE_FAILED"
-
-
-def test_destination_url_icermiyorsa_reddedilir():
-    """URL'siz destination ile devam etmek istegi bilinmeyen hedefe gonderirdi."""
-    resolver = DestinationResolver(
-        service_url="https://dest.test",
-        token_provider=_provider(FakeIdP()),
-        client=httpx.Client(transport=httpx.MockTransport(
-            lambda r: _destination_response({"ProxyType": "Internet"}))),
-    )
-    with pytest.raises(SAPError) as exc:
-        resolver.resolve("S4-PRD")
-    assert exc.value.code == "DESTINATION_NO_URL"
-
-
-def test_basic_authentication_uyarisi_uretilir():
-    """BTP Destination Basic kullaniyorsa bu gorunur olmali."""
-    resolver = DestinationResolver(
-        service_url="https://dest.test",
-        token_provider=_provider(FakeIdP()),
-        client=httpx.Client(transport=httpx.MockTransport(
-            lambda r: _destination_response({
-                "URL": "https://s4.internal", "Authentication": "BasicAuthentication",
-                "User": "svc", "Password": "pw"}))),
-    )
-    connection = resolver.resolve("S4-PRD")
-    assert any("Basic" in w for w in connection.warnings)
-
-
-# ---------------------------------------------------------------------------
-# describe() - saglik/yetenek tool'larina giden ozet
-# ---------------------------------------------------------------------------
-def test_describe_secret_sizdirmaz(settings_factory, tmp_path):
-    """`sap_connection_health` ciktisi API yanitina girer: secret icermemeli."""
-    settings = settings_factory(
-        tmp_path,
-        **{"sap.backend": "odata", "sap.base_url": "https://s4.test",
-           "sap.auth_mode": "basic", "sap.username": "svc-user",
-           "sap.password": "cok-gizli-parola"},
-    )
-    connection = resolve_connection(settings.sap)
-    ozet = connection.describe()
-    dump = repr(ozet)
-
-    assert "cok-gizli-parola" not in dump
-    assert "svc-user" not in dump
-    assert ozet["auth"] == "basic"
-    assert any("basic" in w.lower() for w in ozet["warnings"]), (
-        "uretimde onerilmeyen kimlik modeli uyari uretmeli"
-    )

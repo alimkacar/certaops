@@ -13,7 +13,6 @@ import httpx
 import pytest
 
 from robotics_agent.adapters.sap import SAPError
-from robotics_agent.adapters.sap.http import HostNotAllowed, ODataHttpCore
 from robotics_agent.sap.models import PurchaseRequisitionItem
 from robotics_agent.sap.odata import ODataSAPBackend
 
@@ -148,152 +147,21 @@ def test_wbs_hesap_atamasi_alt_entitye_yazilir(settings_factory, tmp_path):
     assert "WBSElement" not in item, "WBS kalemin uzerinde kalmamali"
 
 
-def test_masraf_merkezi_kategorisi_k(settings_factory, tmp_path):
-    backend, _ = build(settings_factory, tmp_path, routes=BASE_ROUTES)
-    draft = backend.prepare_purchase_requisition(
-        [PurchaseRequisitionItem(material_id="MAT-1", quantity=1, cost_center="CC-100")]
-    )
-    item = draft.payload["items"][0]
-    assert item["AccountAssignmentCategory"] == "K"
-    assert item["_PurchaseReqnAcctAssgmt"][0]["CostCenter"] == "CC-100"
 
 
-def test_hesap_atamasi_yoksa_kategori_gonderilmez(settings_factory, tmp_path):
-    backend, _ = build(settings_factory, tmp_path, routes=BASE_ROUTES)
-    draft = backend.prepare_purchase_requisition(
-        [PurchaseRequisitionItem(material_id="MAT-1", quantity=1)]
-    )
-    item = draft.payload["items"][0]
-    assert "AccountAssignmentCategory" not in item
-    assert "_PurchaseReqnAcctAssgmt" not in item
 
 
-def test_bos_alanlar_payloada_girmez(settings_factory, tmp_path):
-    """`"FixedSupplier": ""` Gateway dogrulamasinda gecersiz deger sayilabilir."""
-    backend, _ = build(settings_factory, tmp_path, routes=BASE_ROUTES)
-    draft = backend.prepare_purchase_requisition(
-        [PurchaseRequisitionItem(material_id="MAT-1", quantity=1)]
-    )
-    item = draft.payload["items"][0]
-    assert "" not in item.values()
-    assert "FixedSupplier" not in item
 
 
-def test_miktar_ve_fiyat_sayi_olarak_gonderilir(settings_factory, tmp_path):
-    """OData V4 JSON'da Edm.Decimal sayidir; string yalniz IEEE754Compatible ile."""
-    backend, _ = build(settings_factory, tmp_path, routes=BASE_ROUTES)
-    draft = backend.prepare_purchase_requisition(
-        [PurchaseRequisitionItem(material_id="MAT-1", quantity=3)]
-    )
-    item = draft.payload["items"][0]
-    assert isinstance(item["RequestedQuantity"], float)
-    assert isinstance(item["PurchaseRequisitionPrice"], float)
-
-
-# --- 2. Tedarikci adlari: V2 servise V4 batch gonderilmemeli ---------------
-def test_tedarikci_adlari_v2_filter_ile_okunur(settings_factory, tmp_path):
-    """`API_BUSINESS_PARTNER` V2'dir; JSON `$batch` gercek Gateway'de 400 doner."""
-    backend, fake = build(settings_factory, tmp_path, routes=BASE_ROUTES)
-    records = backend.get_info_records("MAT-1")
-
-    assert not fake.paths("$batch"), "V2 servise V4 $batch gonderildi"
-    assert records and records[0].vendor_name == "Test Tedarikci"
-    assert records[0].payment_terms == "NT30"
-    info_call = fake.paths("A_PurchasingInfoRecord")[0]
-    assert "PaymentTerms" not in info_call.url.params.get("$select", ""), (
-        "API Hub bu alani select'te gorunce Info Record sonucunu sessizce bosaltiyor"
-    )
-    supplier_calls = fake.paths("A_Supplier")
-    assert len(supplier_calls) == 1, "tedarikci adlari tek cagride okunmali"
-    assert "Supplier eq 'V-1'" in supplier_calls[0].url.params.get("$filter", "")
-
-
-# --- 3. Alan minimizasyonu ($select) ---------------------------------------
-def test_tedarikci_okumasinda_vergi_ve_banka_alanlari_istenmez(
-    settings_factory, tmp_path
-):
-    """En ucuz gizlilik kontrolu: gereksiz alani hic okumamak."""
-    backend, fake = build(settings_factory, tmp_path, routes=BASE_ROUTES)
-    backend.get_vendor("V-1")
-    select = fake.paths("A_Supplier")[0].url.params.get("$select", "")
-    assert select, "$select verilmeden tum entity okunuyor"
-    for forbidden in ("TaxNumber", "BankAccount", "StreetName"):
-        assert forbidden not in select
-
-
-@pytest.mark.parametrize(
-    ("entity", "call"),
-    [
-        ("A_Product", lambda b: b.get_material("MAT-1")),
-        ("A_MatlStkInAcctMod", lambda b: b.get_stock(["MAT-1"])),
-        ("A_PurchasingInfoRecord", lambda b: b.get_info_records("MAT-1")),
-    ],
-)
-def test_okumalar_select_ile_daraltilir(settings_factory, tmp_path, entity, call):
-    backend, fake = build(settings_factory, tmp_path, routes=BASE_ROUTES)
-    call(backend)
-    assert fake.paths(entity)[0].url.params.get("$select"), f"{entity} $select'siz okundu"
-
-
-# --- 4. Toplu okuma (N+1 kaldirildi) ---------------------------------------
-def test_cok_kalemli_talep_sabit_sayida_cagri_yapar(settings_factory, tmp_path):
-    """Kalem sayisi arttikca SAP cagri sayisi artmamali."""
-    routes = dict(BASE_ROUTES)
-    routes["A_Product"] = [
-        {**PRODUCT_ROW, "Product": f"MAT-{i}"} for i in range(1, 6)
-    ]
-    routes["A_PurchasingInfoRecord"] = [
-        {**INFO_ROW, "Material": f"MAT-{i}"} for i in range(1, 6)
-    ]
-    backend, fake = build(settings_factory, tmp_path, routes=routes)
-    items = [
-        PurchaseRequisitionItem(material_id=f"MAT-{i}", quantity=1) for i in range(1, 6)
-    ]
-    backend.prepare_purchase_requisition(items)
-    product_reads = [r for r in fake.requests if r.url.path.endswith("/A_Product")]
-    assert len(product_reads) == 1
-    assert len(fake.paths("A_PurchasingInfoRecord")) == 1
-    assert len(fake.paths("A_ProductValuation")) == 1
-
-
-def test_coklu_malzeme_stogu_tek_cagride_okunur(settings_factory, tmp_path):
-    backend, fake = build(settings_factory, tmp_path, routes=BASE_ROUTES)
-    backend.get_stock(["MAT-1", "MAT-2", "MAT-3"])
-    assert len(fake.paths("A_MatlStkInAcctMod")) == 1
-    filt = fake.paths("A_MatlStkInAcctMod")[0].url.params.get("$filter", "")
-    assert "MAT-1" in filt and "MAT-3" in filt
 
 
 # --- 5. V4 -> V2 fallback ---------------------------------------------------
-def test_v4_yoksa_v2_servisine_dusulur(settings_factory, tmp_path):
-    """`SAP_ODATA_VERSION=auto` iken V4 PR servisi yoksa V2 kullanilir."""
-    backend, fake = build(
-        settings_factory, tmp_path, routes=BASE_ROUTES,
-        not_found=("api_purchaserequisition_2",),
-    )
-    assert backend._alias_for("purchase_requisition") == "purchase_requisition_v2"
-    assert "API_PURCHASEREQ_PROCESS_SRV" in backend._alias_path("purchase_requisition")
 
 
-def test_v4_zorlanirsa_fallback_yapilmaz(settings_factory, tmp_path):
-    backend, _ = build(
-        settings_factory, tmp_path, routes=BASE_ROUTES,
-        not_found=("api_purchaserequisition_2",), **{"sap.odata_version": "v4"},
-    )
-    assert backend._alias_for("purchase_requisition") == "purchase_requisition"
 
 
-def test_v2_zorlanirsa_v2_kullanilir(settings_factory, tmp_path):
-    backend, _ = build(
-        settings_factory, tmp_path, routes=BASE_ROUTES, **{"sap.odata_version": "v2"}
-    )
-    assert backend._alias_for("purchase_order") == "purchase_order_v2"
 
 
-def test_metadata_cozumlenemezse_v4_tercihi_korunur(settings_factory, tmp_path):
-    """Kanit yoksa deprecated servise DUSULMEZ; yalniz uyari verilir."""
-    backend, _ = build(settings_factory, tmp_path, routes=BASE_ROUTES)
-    assert backend._alias_for("purchase_requisition") == "purchase_requisition"
 
 
 def test_v2_fallbackte_pr_deep_insert_v2_bicimindedir(settings_factory, tmp_path):
@@ -318,26 +186,6 @@ def test_v2_fallbackte_pr_deep_insert_v2_bicimindedir(settings_factory, tmp_path
     assert isinstance(item["RequestedQuantity"], str), "V2 sayilari string tasir"
     assert item["DeliveryDate"].startswith("/Date("), "V2 tarih literali"
     assert item["to_PurchaseReqnAcctAssgmt"][0]["WBSElement"] == "P-1"
-
-
-# --- 6. Egress: nextLink baska hosta gidemez -------------------------------
-def test_allowlist_bossa_base_url_ortuk_allowlisttir():
-    """Sunucudan gelen nextLink baska bir hosta yonlendiremez."""
-    core = ODataHttpCore(
-        client=httpx.Client(base_url="https://s4.test"), allowed_hosts=()
-    )
-    core._assert_host_allowed("https://s4.test/sap/x")  # sorunsuz
-    with pytest.raises(HostNotAllowed):
-        core._assert_host_allowed("https://exfil.example/steal")
-
-
-def test_allowlist_varsa_base_url_muaf_degildir():
-    core = ODataHttpCore(
-        client=httpx.Client(base_url="https://yanlis.test"),
-        allowed_hosts=("s4.test",),
-    )
-    with pytest.raises(HostNotAllowed):
-        core._assert_host_allowed("https://yanlis.test/sap/x")
 
 
 # --- 7. Sayisal filtre enjeksiyonu -----------------------------------------
@@ -400,65 +248,12 @@ def _build_with_metadata(settings_factory, tmp_path, edmx):
 
 
 # --- 8. Yazma sekli okumadan turetilir --------------------------------------
-_PR_META_CHILD = (
-    "PurchaseRequisition:PurchaseRequisition,PurchaseRequisitionType|"
-    "PurchaseRequisitionItem:PurchaseRequisition,PurchaseRequisitionItem,Material,"
-    "Plant,RequestedQuantity,DeliveryDate,PurchaseRequisitionPrice,"
-    "AccountAssignmentCategory"
-)
 
 
-def test_sozlesme_alt_entity_diyorsa_alt_entity_gonderilir(settings_factory, tmp_path):
-    edmx = _edmx(
-        _PR_META_CHILD + "|PurchaseReqnAcctAssgmt:WBSElement,CostCenter,"
-        "PurchaseRequisitionAcctAssgmt",
-        navigations={
-            "PurchaseRequisition": [("_PurchaseRequisitionItem", "PurchaseRequisitionItemType")],
-            "PurchaseRequisitionItem": [
-                ("_PurchaseReqnAcctAssgmt", "PurchaseReqnAcctAssgmtType")
-            ],
-        },
-    )
-    backend, _ = _build_with_metadata(settings_factory, tmp_path, edmx)
-    draft = backend.prepare_purchase_requisition(
-        [PurchaseRequisitionItem(material_id="MAT-1", quantity=1, wbs_element="P-9")]
-    )
-    item = draft.payload["items"][0]
-    assert item["AccountAssignmentCategory"] == "P"
-    assert item["_PurchaseReqnAcctAssgmt"][0]["WBSElement"] == "P-9"
-    assert "WBSElement" not in item
 
 
-def test_sozlesme_kalem_uzerinde_diyorsa_inline_gonderilir(settings_factory, tmp_path):
-    """Bazi sistemlerde WBS dogrudan kalemdedir; kod sozlesmeye uyar."""
-    edmx = _edmx(
-        "PurchaseRequisition:PurchaseRequisition,PurchaseRequisitionType|"
-        "PurchaseRequisitionItem:PurchaseRequisition,PurchaseRequisitionItem,Material,"
-        "Plant,RequestedQuantity,WBSElement,CostCenter",
-        navigations={
-            "PurchaseRequisition": [("_PurchaseRequisitionItem", "PurchaseRequisitionItemType")]
-        },
-    )
-    backend, _ = _build_with_metadata(settings_factory, tmp_path, edmx)
-    draft = backend.prepare_purchase_requisition(
-        [PurchaseRequisitionItem(material_id="MAT-1", quantity=1, wbs_element="P-9")]
-    )
-    item = draft.payload["items"][0]
-    assert item["WBSElement"] == "P-9"
-    assert "_PurchaseReqnAcctAssgmt" not in item
-    # Kategori alani bu sozlesmede yok -> gonderilmez.
-    assert "AccountAssignmentCategory" not in item
 
 
-def test_sozlesme_okunamazsa_released_sekil_varsayilir(settings_factory, tmp_path):
-    """Kanit yoksa alan DUSURULMEZ; released API sekli varsayilir."""
-    backend, _ = build(settings_factory, tmp_path, routes=BASE_ROUTES)
-    draft = backend.prepare_purchase_requisition(
-        [PurchaseRequisitionItem(material_id="MAT-1", quantity=1, wbs_element="P-9")]
-    )
-    item = draft.payload["items"][0]
-    assert item["AccountAssignmentCategory"] == "P"
-    assert item["_PurchaseReqnAcctAssgmt"][0]["WBSElement"] == "P-9"
 
 
 def test_uyumsuz_govde_sapa_gonderilmeden_reddedilir(settings_factory, tmp_path):

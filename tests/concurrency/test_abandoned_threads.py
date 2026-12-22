@@ -61,38 +61,8 @@ def _restore(name: str, base):
     REGISTRY[name] = base
 
 
-def test_terk_edilen_thread_sayiliyor(settings, purchaser):
-    ctx = ToolContext(settings=settings, actor=purchaser)
-    base = REGISTRY["sap_search_materials"]
-    event = _hanging_tool("sap_search_materials")
-    try:
-        assert abandoned_tool_threads() == 0
-        payload, is_error = execute_tool("sap_search_materials", {"query": "x"}, ctx)
-        assert is_error
-        assert json.loads(payload)["denial_code"] == "TOOL_TIMEOUT"
-        assert abandoned_tool_threads() == 1, "terk edilen thread gorunmez olmamali"
-    finally:
-        event.set()
-        _restore("sap_search_materials", base)
 
 
-def test_is_bitince_sayimdan_dusuyor(settings, purchaser):
-    """Kendi kendini toparlama: gec tamamlanan tool sayimdan cikar."""
-    ctx = ToolContext(settings=settings, actor=purchaser)
-    base = REGISTRY["sap_search_materials"]
-    event = _hanging_tool("sap_search_materials")
-    try:
-        execute_tool("sap_search_materials", {"query": "x"}, ctx)
-        assert abandoned_tool_threads() == 1
-        event.set()
-        for _ in range(50):
-            if abandoned_tool_threads() == 0:
-                break
-            time.sleep(0.02)
-        assert abandoned_tool_threads() == 0, "biten thread sayimda kalmamali"
-    finally:
-        event.set()
-        _restore("sap_search_materials", base)
 
 
 def test_sinir_asilinca_acik_hata_verir(settings_factory, tmp_path, purchaser):

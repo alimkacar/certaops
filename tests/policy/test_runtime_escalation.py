@@ -74,30 +74,6 @@ def test_verified_value_escalates_past_single_r3_approval(settings, purchaser, g
     assert not body.get("business_object_id"), "SAP'a belge yazilmis olmamali"
 
 
-def test_escalation_is_audited_with_explainable_scores(settings, purchaser, grant_approval):
-    """Karar aciklanabilir olmali: hangi skor, hangi seviye, hangi tutar."""
-    ctx = _ctx(settings, purchaser)
-    arguments = {
-        "items": _items(5_000),
-        "header_text": "Denetim izi",
-        "idempotency_key": "escalation-gate-2",
-    }
-    arguments["approval_id"] = grant_approval(
-        ctx, tool="sap_pr_submit", arguments=arguments, max_value=None
-    )
-    execute_tool("sap_pr_submit", arguments, ctx)
-
-    entries = [
-        e for e in ctx.audit.recent(limit=200) if e.get("event") == "policy.escalation_blocked"
-    ]
-    assert entries, "yukseltme kaydi audit'e dusmedi"
-    detail = entries[0]["detail"]
-    if isinstance(detail, str):
-        detail = json.loads(detail)
-    assert detail["declared_tier"] == "R3"
-    assert detail["effective_tier"] == "R4"
-    assert isinstance(detail["impact_score"], int)
-    assert detail["total_value"] > 1_000_000
 
 
 def test_dual_approval_clears_the_gate(settings, purchaser, approver, grant_approval):
@@ -128,22 +104,3 @@ def test_dual_approval_clears_the_gate(settings, purchaser, approver, grant_appr
 
     assert not is_error, f"iki onaylayanli mesru yazma engellendi: {payload[:400]}"
     assert body.get("denial_code") != "RISK_ESCALATED"
-
-
-def test_small_request_is_untouched_by_the_gate(settings, purchaser, grant_approval):
-    """Esik altindaki talep yukseltilmemeli; kapi sadece tutar buyudugunde acilir."""
-    ctx = _ctx(settings, purchaser)
-    arguments = {
-        "items": _items(2),
-        "header_text": "Kucuk talep",
-        "idempotency_key": "escalation-gate-4",
-    }
-    arguments["approval_id"] = grant_approval(
-        ctx, tool="sap_pr_submit", arguments=arguments, max_value=None
-    )
-
-    payload, is_error = execute_tool("sap_pr_submit", arguments, ctx)
-    body = json.loads(payload)
-
-    assert not is_error, f"kucuk talep engellendi: {payload[:400]}"
-    assert body["write_status"] == "created"

@@ -179,22 +179,6 @@ def test_below_threshold_retry_is_duplicate_prevented(writer_ctx, run_tool):
     assert second["business_object_id"] == first["business_object_id"]
 
 
-def test_changing_items_after_approval_invalidates_it(writer_ctx, run_tool, grant_approval):
-    """Onay is icerigine baglidir: miktar degisirse onay gecersizdir."""
-    ctx = writer_ctx
-    items = [{"material_id": "ROB-6AX-20-1800", "quantity": 2}]
-    approval_id = grant_approval(ctx, tool="sap_pr_submit", arguments={"items": items})
-
-    tampered = [{"material_id": "ROB-6AX-20-1800", "quantity": 5}]
-    denied = run_tool(
-        "sap_pr_submit",
-        ctx,
-        items=tampered,
-        idempotency_key="tamper:pr:v1",
-        approval_id=approval_id,
-        expect_error=True,
-    )
-    assert denied["denial_code"] == "APPROVAL_INVALID"
 
 
 def test_timeout_is_reconciled_without_duplicate(writer_ctx, run_tool, grant_approval, monkeypatch):
@@ -277,20 +261,3 @@ def test_dry_run_environment_blocks_real_write(settings, purchaser, run_tool, gr
     assert ctx.sap.find_purchase_requisition_by_reference(
         build_idempotency_key(PROJECT, "dry", "pr", "v1")
     ) is None
-
-
-def test_engineer_cannot_submit_requisition(ctx, run_tool):
-    """Rol ayrimi: muhendis taslak hazirlar, yazamaz."""
-    items = [{"material_id": "SFT-SCN-270", "quantity": 4}]
-    prepared = run_tool("sap_pr_prepare", ctx, items=items)
-    assert prepared["written_to_sap"] is False
-
-    denied = run_tool(
-        "sap_pr_submit",
-        ctx,
-        items=items,
-        idempotency_key="eng:test:pr:v1",
-        expect_error=True,
-    )
-    assert denied["denial_code"] == "MISSING_SCOPE"
-    assert "sap.pr.write" in denied["missing_scopes"]

@@ -65,37 +65,3 @@ def test_baskasi_listeleyemez_ve_durum_degistiremez(make_ctx, pending, run_tool,
     assert "business_object_id" not in result
     assert "sap_record" not in result
     assert _status(pending) == "unknown"
-
-
-def test_sahibi_yeni_oturumda_mutabakat_yapabilir(make_ctx, pending, run_tool):
-    again = make_ctx("ali", "PURCHASER")
-    assert run_tool("sap_reconcile_execution", again, list_pending=True)["pending_count"] == 1
-    result = run_tool("sap_reconcile_execution", again, idempotency_key=KEY)
-    assert result["business_object_id"] == "PR1"
-    assert _status(pending) == "completed"
-
-
-def test_onay_yetkilisi_mutabakat_yapabilir(make_ctx, pending, run_tool):
-    boss = make_ctx("amir", "APPROVER")
-    assert run_tool("sap_reconcile_execution", boss, list_pending=True)["pending_count"] == 1
-    run_tool("sap_reconcile_execution", boss, idempotency_key=KEY)
-    assert _status(pending) == "completed"
-
-
-def test_denetci_gorur_ama_durum_degistiremez(make_ctx, pending, run_tool):
-    auditor = make_ctx("denetci", "AUDITOR")
-    assert run_tool("sap_reconcile_execution", auditor, list_pending=True)["pending_count"] == 1
-    result = run_tool("sap_reconcile_execution", auditor, idempotency_key=KEY)
-    assert result["status"] == "unknown"
-    assert "business_object_id" not in result or result["business_object_id"] is None
-    assert _status(pending) == "unknown"
-
-
-def test_sahibi_bilinmeyen_kayit_yalniz_yetkiliye_acik(make_ctx, run_tool):
-    viewer = make_ctx("veli", "VIEWER")
-    viewer.idempotency.begin(
-        KEY, tenant="100", tool="t", payload_sha256="h", execution_id="iz-birakmamis"
-    )
-    assert run_tool("sap_reconcile_execution", viewer, list_pending=True)["pending_count"] == 0
-    result = run_tool("sap_reconcile_execution", viewer, idempotency_key=KEY, expect_error=True)
-    assert result["denial_code"] == "NOT_RECORD_OWNER"

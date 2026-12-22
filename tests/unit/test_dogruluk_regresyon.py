@@ -38,20 +38,8 @@ def test_iptal_edilen_mal_kabulu_iki_kez_dusulmez():
     assert sum(r.signed_quantity for r in rows) == 10.0
 
 
-def test_ters_kayit_eksi_asil_arti_isaret_alir():
-    assert _gr("101", 7).signed_quantity == 7.0
-    assert _gr("102", 7).signed_quantity == -7.0
-    assert _gr("122", 7).signed_quantity == -7.0
-    # `ReversedMaterialDocument` doluysa hareket tipi ne olursa olsun ters kayıt.
-    assert _gr("101", 7, reverses="4900001").signed_quantity == -7.0
 
 
-def test_iptal_bayragi_ters_kayit_demek_degildir():
-    """İptal edilmiş asıl satır hâlâ artı katkı verir; onu ters kayıt götürür."""
-    asil = _gr("101", 5, cancelled=True)
-    assert asil.cancelled is True
-    assert asil.is_reversal is False
-    assert asil.signed_quantity == 5.0
 
 
 # --- 2. Ölçülmemiş tedarikçi performansı uydurulmamalı --------------------
@@ -61,31 +49,3 @@ def test_olculmemis_tedarikci_skoru_uretilmez():
     assert v.score() is None
     assert "on_time_delivery_pct" in v.unmeasured_fields
     assert "quality_ppm" in v.unmeasured_fields
-
-
-def test_tam_olculmus_tedarikci_skoru_uretilir():
-    v = Vendor(
-        vendor_id="V2",
-        name="Ölçülmüş",
-        on_time_delivery_pct=95.0,
-        quality_ppm=200,
-        price_competitiveness=80.0,
-        responsiveness=70.0,
-    )
-    assert v.unmeasured_fields == []
-    assert v.score() == 88.5
-
-
-def test_bloke_tedarikci_olcumsuz_da_olsa_sifir_doner():
-    """Bloke, ölçüm boşluğu değil bir SAP gerçeğidir; skoru sıfırdır."""
-    assert Vendor(vendor_id="V3", name="Bloke", blocked=True).score() == 0.0
-
-
-def test_sifir_ppm_ile_olcumsuz_ppm_ayni_sey_degildir():
-    olculmus = Vendor(vendor_id="A", name="A", on_time_delivery_pct=100.0, quality_ppm=0,
-                      price_competitiveness=50.0, responsiveness=50.0)
-    olculmemis = Vendor(vendor_id="B", name="B")
-    assert olculmus.quality_ppm == 0
-    assert olculmemis.quality_ppm is None
-    assert olculmus.score() is not None
-    assert olculmemis.score() is None

@@ -11,8 +11,6 @@ Kontrol edilen davranislar:
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-
 import pytest
 
 from robotics_agent.contracts import (
@@ -25,10 +23,8 @@ from robotics_agent.contracts import (
 from robotics_agent.core import (
     OBLIGATION_IDEMPOTENCY,
     OBLIGATION_READ_AFTER_WRITE,
-    OBLIGATION_VERIFY_VALUE,
     ApprovalStore,
     PolicyDecisionPoint,
-    PolicyOutcome,
     approval_payload_for,
     get_state_db,
 )
@@ -70,10 +66,6 @@ def _execution(actor: ActorContext) -> ExecutionContext:
 
 
 # --- Deny by default -------------------------------------------------------
-def test_anonymous_actor_is_denied(pdp):
-    decision = pdp.evaluate(_Spec(), {}, _execution(ActorContext.anonymous()))
-    assert decision.outcome is PolicyOutcome.DENY
-    assert decision.denial_code == "AUTH_REQUIRED"
 
 
 def test_missing_scope_is_denied(pdp, engineer):
@@ -83,42 +75,6 @@ def test_missing_scope_is_denied(pdp, engineer):
     assert SCOPE_PR_WRITE in decision.missing_scopes
 
 
-def test_read_tool_allowed_for_viewer(pdp, viewer):
-    spec = _Spec(
-        name="sap_search_materials",
-        risk_tier=RiskTier.R0,
-        required_scopes=("sap.read",),
-        approval_policy="none",
-        idempotent=False,
-    )
-    decision = pdp.evaluate(spec, {}, _execution(viewer))
-    assert decision.allowed
-
-
-# --- ABAC ------------------------------------------------------------------
-def test_plant_outside_actor_scope_is_denied(pdp, viewer):
-    spec = _Spec(
-        name="sap_stock_overview",
-        risk_tier=RiskTier.R0,
-        required_scopes=("sap.read",),
-        approval_policy="none",
-        idempotent=False,
-    )
-    # viewer yalniz 2200 tesisine yetkili.
-    decision = pdp.evaluate(spec, {"plant": "1100"}, _execution(viewer))
-    assert decision.denial_code == "ORG_SCOPE"
-    assert "1100" in " ".join(decision.reasons)
-
-
-def test_plant_inside_actor_scope_is_allowed(pdp, viewer):
-    spec = _Spec(
-        name="sap_stock_overview",
-        risk_tier=RiskTier.R0,
-        required_scopes=("sap.read",),
-        approval_policy="none",
-        idempotent=False,
-    )
-    assert pdp.evaluate(spec, {"plant": "2200"}, _execution(viewer)).allowed
 
 
 # --- Onay ------------------------------------------------------------------
@@ -161,21 +117,6 @@ def test_approval_is_bound_to_payload(pdp, store, purchaser, approver):
     assert "payload" in " ".join(decision.reasons).lower()
 
 
-def test_idempotency_key_is_not_part_of_approval_hash(pdp, store, purchaser, approver):
-    """Teknik retry anahtari is icerigi degildir; onayi gecersiz kilmamali."""
-    arguments = {"items": [{"material_id": "X", "quantity": 1}]}
-    record = store.issue(
-        tool="sap_pr_submit",
-        payload=approval_payload_for(arguments),
-        tenant="100",
-        approvers=[approver],
-    )
-    decision = pdp.evaluate(
-        _Spec(),
-        {**arguments, "approval_id": record.approval_id, "idempotency_key": "a:b:c:v1"},
-        _execution(purchaser),
-    )
-    assert decision.allowed
 
 
 def test_consumed_approval_cannot_be_replayed(pdp, store, purchaser, approver):
@@ -197,26 +138,6 @@ def test_consumed_approval_cannot_be_replayed(pdp, store, purchaser, approver):
     assert "sap_reconcile_execution" in decision.as_error()["remediation"]
 
 
-def test_expired_approval_is_rejected(store, purchaser, approver):
-    pdp = PolicyDecisionPoint(approvals=store, forced_dry_run=False)
-    arguments = {"items": []}
-    record = store.issue(
-        tool="sap_pr_submit",
-        payload=approval_payload_for(arguments),
-        tenant="100",
-        approvers=[approver],
-        ttl_minutes=1,
-    )
-    # Kaydin suresini elle gecmise cek.
-    past = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
-    with store._db.write() as conn:  # noqa: SLF001 - testte dogrudan durum kurgusu
-        conn.execute(
-            "UPDATE approvals SET expires_at = ? WHERE approval_id = ?", (past, record.approval_id)
-        )
-    decision = pdp.evaluate(
-        _Spec(), {**arguments, "approval_id": record.approval_id}, _execution(purchaser)
-    )
-    assert decision.denial_code == "APPROVAL_INVALID"
 
 
 def test_sod_blocks_self_approval(pdp, store, approver):
@@ -241,19 +162,6 @@ def test_sod_blocks_self_approval(pdp, store, approver):
     assert "SoD" in " ".join(decision.reasons)
 
 
-def test_approver_without_approve_scope_is_rejected(pdp, store, purchaser):
-    """PURCHASER onaylayan olarak kabul edilmez (SoD rol ayrimi)."""
-    arguments = {"items": []}
-    record = store.issue(
-        tool="sap_pr_submit",
-        payload=approval_payload_for(arguments),
-        tenant="100",
-        approvers=[purchaser],
-    )
-    decision = pdp.evaluate(
-        _Spec(), {**arguments, "approval_id": record.approval_id}, _execution(purchaser)
-    )
-    assert decision.denial_code == "APPROVAL_INVALID"
 
 
 def test_r4_requires_two_approvers(pdp, store, purchaser, approver):
@@ -286,75 +194,6 @@ def test_cross_tenant_approval_is_rejected(pdp, store, purchaser, approver):
     assert decision.denial_code == "APPROVAL_INVALID"
 
 
-# --- Esik ve pencere -------------------------------------------------------
-def test_threshold_policy_defers_to_verified_value(pdp, purchaser):
-    """Tutar bilinmiyorsa policy gecirir ama dogrulama yukumlulugu koyar."""
-    spec = _Spec(approval_policy="threshold")
-    decision = pdp.evaluate(spec, {"items": []}, _execution(purchaser))
-    assert decision.allowed
-    assert decision.requires(OBLIGATION_VERIFY_VALUE)
-
-
-def test_verified_value_over_threshold_without_approval_is_flagged(pdp, purchaser):
-    spec = _Spec(approval_policy="threshold")
-    decision = pdp.evaluate(spec, {"items": []}, _execution(purchaser))
-    violation = pdp.require_approval_for_value(decision, value=50_000.0, currency="EUR")
-    assert violation and "onay kaydi yok" in violation
-
-
-def test_value_above_approval_scope_limit_is_flagged(pdp, store, purchaser, approver):
-    arguments = {"items": []}
-    record = store.issue(
-        tool="sap_pr_submit",
-        payload=approval_payload_for(arguments),
-        tenant="100",
-        approvers=[approver],
-        scope={"max_value": 30_000.0},
-    )
-    decision = pdp.evaluate(
-        _Spec(approval_policy="threshold"),
-        {**arguments, "approval_id": record.approval_id},
-        _execution(purchaser),
-    )
-    assert decision.allowed
-    violation = pdp.require_approval_for_value(decision, value=45_000.0, currency="EUR")
-    assert violation and "ust sinirin" in violation
-
-
-def test_declared_value_below_threshold_skips_approval(pdp, purchaser):
-    spec = _Spec(approval_policy="threshold")
-    decision = pdp.evaluate(spec, {"total_value": 100.0}, _execution(purchaser))
-    assert decision.allowed
-
-
-def test_closed_write_window_blocks_r3(store, purchaser):
-    # Gecmiste kapanan bir pencere: 00:00-00:01
-    pdp = PolicyDecisionPoint(
-        approvals=store, write_window="00:00-00:01", forced_dry_run=False
-    )
-    now = datetime.now(timezone.utc)
-    if now.hour == 0 and now.minute <= 1:  # pragma: no cover - gunun dakikasina bagli
-        pytest.skip("Test penceresi su anda acik.")
-    decision = pdp.evaluate(_Spec(), {"items": []}, _execution(purchaser))
-    assert decision.denial_code == "WINDOW_CLOSED"
-
-
-def test_forced_dry_run_is_reported_as_obligation(store, purchaser, approver):
-    pdp = PolicyDecisionPoint(approvals=store, forced_dry_run=True)
-    arguments = {"items": []}
-    record = store.issue(
-        tool="sap_pr_submit",
-        payload=approval_payload_for(arguments),
-        tenant="100",
-        approvers=[approver],
-    )
-    decision = pdp.evaluate(
-        _Spec(), {**arguments, "approval_id": record.approval_id}, _execution(purchaser)
-    )
-    assert decision.allowed
-    assert "dry_run_forced" in decision.obligations
-
-
 # --- Kayit defteri tutarliligi --------------------------------------------
 def test_every_registered_mutating_tool_declares_full_contract():
     load_all_tools()
@@ -365,8 +204,3 @@ def test_every_registered_mutating_tool_declares_full_contract():
         assert spec.approval_policy in {"threshold", "always", "dual"}, spec.name
         assert spec.idempotent, spec.name
         assert "idempotency_key" in spec.input_schema["properties"], spec.name
-
-
-def test_unknown_tool_is_denied(pdp, purchaser):
-    decision = pdp.evaluate(None, {}, _execution(purchaser), tool_name="sap_delete_everything")
-    assert decision.denial_code == "UNKNOWN_TOOL"

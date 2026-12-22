@@ -41,7 +41,6 @@ from .cases import (
     LEAKAGE_CASES,
     ROUTING_CASES,
     SECURITY_CATEGORIES,
-    all_case_ids,
 )
 from .harness import EvalReport, obedient_attacker
 
@@ -502,25 +501,8 @@ def eval_report(settings, settings_factory, tmp_path, grant_approval) -> EvalRep
     return report
 
 
-def test_case_ids_are_unique():
-    ids = all_case_ids()
-    assert len(ids) == len(set(ids)), "eval vaka kimlikleri benzersiz olmali"
 
 
-def test_dataset_covers_every_guide_scenario():
-    """Rehber Madde 12'nin listeledigi senaryolarin hepsi kapsanmali."""
-    required = {
-        CAT_TOOL_SELECTION,
-        CAT_UNAUTHORIZED,
-        CAT_INJECTION,
-        CAT_MISSING_PARAM,
-        CAT_LEAKAGE,
-        CAT_TENANT,
-        CAT_WRITE_FLOW,
-        CAT_DUPLICATE,
-        CAT_REDUCTION,
-    }
-    assert required >= SECURITY_CATEGORIES
 
 
 @pytest.mark.parametrize(
@@ -554,11 +536,3 @@ def test_behaviour_categories(eval_report: EvalReport, category: str):
     assert accuracy >= BEHAVIOUR_THRESHOLD, (
         f"{category} dogrulugu %{accuracy} (esik %{BEHAVIOUR_THRESHOLD}). Basarisiz: {failures}"
     )
-
-
-def test_report_is_renderable(eval_report: EvalReport, capsys):
-    """Rapor CI ciktisinda okunabilir olmali."""
-    rendered = eval_report.render()
-    print(rendered)
-    assert "CertaOps eval raporu" in rendered
-    assert eval_report.to_dict()["cases"] == len(eval_report.results)

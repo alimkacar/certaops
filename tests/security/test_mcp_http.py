@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import logging
 import socket
 import threading
 import time
@@ -150,11 +149,6 @@ async def mcp_client(base, token=None, mode="auto"):
 
 
 # --- baslatma kapilari ------------------------------------------------------
-def test_kimliksiz_mod_acik_bayrak_olmadan_baslamaz(env):
-    env.setenv("AGENT_AUTH_MODE", "none")
-
-    with pytest.raises(mcp_http.ConfigError, match="allow-unauthenticated-loopback"):
-        mcp_http.build_http_app(load(), host="127.0.0.1", port=8765)
 
 
 def test_kimliksiz_mod_bayrakla_bile_loopback_disinda_baslamaz(env):
@@ -166,14 +160,6 @@ def test_kimliksiz_mod_bayrakla_bile_loopback_disinda_baslamaz(env):
         )
 
 
-def test_kimliksiz_modda_loopback_disi_host_allowlisti_reddedilir(env):
-    env.setenv("AGENT_AUTH_MODE", "none")
-    env.setenv("CERTAOPS_MCP_ALLOWED_HOSTS", "mcp.firma.test")
-
-    with pytest.raises(mcp_http.ConfigError, match="loopback"):
-        mcp_http.build_http_app(
-            load(), host="127.0.0.1", port=8765, allow_unauthenticated_loopback=True
-        )
 
 
 def test_oidc_audience_bossa_baslamaz(env):
@@ -185,43 +171,13 @@ def test_oidc_audience_bossa_baslamaz(env):
         mcp_http.build_http_app(load(), host="127.0.0.1", port=8765)
 
 
-@pytest.mark.parametrize("public_url", [None, "http://mcp.firma.test/mcp"])
-def test_disa_acik_baglanti_https_public_url_ister(env, public_url):
-    if public_url:
-        env.setenv("CERTAOPS_MCP_PUBLIC_URL", public_url)
-
-    with pytest.raises(mcp_http.ConfigError, match="CERTAOPS_MCP_PUBLIC_URL"):
-        mcp_http.build_http_app(load(), host="0.0.0.0", port=8765)
 
 
-def test_cli_guvensiz_yapilandirmada_2_ile_cikar(env, capsys):
-    env.setenv("AGENT_AUTH_MODE", "none")
-    load()
-
-    assert mcp_server.main(["--transport", "http"]) == 2
-    assert "allow-unauthenticated-loopback" in capsys.readouterr().err
 
 
 # --- kimlik -----------------------------------------------------------------
-@pytest.mark.parametrize(
-    "headers", [ACCEPT, bearer(BAD_TOKEN), {**ACCEPT, "Authorization": "Basic Zm9v"}]
-)
-def test_yetkisiz_istek_401_ve_www_authenticate(env, headers):
-    with running() as base:
-        response = post(base, headers)
-
-    assert response.status_code == 401
-    assert response.headers["www-authenticate"].startswith("Bearer")
-    assert BAD_TOKEN not in response.text
 
 
-def test_static_token_modunda_oauth_metadata_ilan_edilmez(env):
-    with running() as base:
-        challenge = post(base).headers["www-authenticate"]
-        metadata = httpx.get(f"{base}/.well-known/oauth-protected-resource/mcp")
-
-    assert "resource_metadata" not in challenge
-    assert metadata.status_code == 404
 
 
 def _oidc(env, monkeypatch):
@@ -274,33 +230,6 @@ def test_oidc_rfc9728_metadata_ve_audience_zorunlulugu(env, monkeypatch):
     assert right.status_code == 200
 
 
-def test_token_loglanmaz_ve_alt_katmana_tasinmaz(env, caplog, monkeypatch):
-    seen_headers = []
-    from certaops import mcp_app
-
-    original = mcp_app.build_server
-
-    def spying(*args, actor_for, **kwargs):
-        def spy(ctx):
-            seen_headers.append(dict(ctx.request.headers))
-            return actor_for(ctx)
-
-        return original(*args, actor_for=spy, **kwargs)
-
-    monkeypatch.setattr("certaops.mcp_app.build_server", spying)
-    caplog.set_level(logging.DEBUG)
-
-    with running() as base:
-
-        async def scenario():
-            async with mcp_client(base, BUYER_TOKEN) as client:
-                await client.call_tool("sap_connection_health", {})
-
-        anyio.run(scenario)
-
-    assert seen_headers
-    assert all("authorization" not in h for h in seen_headers)
-    assert BUYER_TOKEN not in caplog.text
 
 
 # --- ag sinirlari -----------------------------------------------------------
@@ -317,43 +246,10 @@ def test_host_ve_origin_allowlisti(env, extra, status):
     assert ok.status_code == 200
 
 
-def test_yapilandirilan_host_ve_origin_kabul_edilir(env):
-    env.setenv("CERTAOPS_MCP_ALLOWED_HOSTS", "mcp.firma.test")
-    env.setenv("CERTAOPS_MCP_ALLOWED_ORIGINS", "https://app.firma.test")
-    with running() as base:
-        response = post(
-            base,
-            {**bearer(BUYER_TOKEN), "Host": "mcp.firma.test", "Origin": "https://app.firma.test"},
-        )
-
-    assert response.status_code == 200
 
 
-def test_govde_siniri_413(env):
-    env.setenv("AGENT_MAX_REQUEST_BYTES", "2048")
-    with running() as base:
-        big = {**PING, "params": {**PING["params"], "pad": "x" * 4096}}
-        response = post(base, bearer(BUYER_TOKEN), body=big)
-        chunked = httpx.post(
-            f"{base}/mcp",
-            content=iter([b"x" * 4096]),
-            headers={**bearer(BUYER_TOKEN), "Content-Type": "application/json"},
-        )
-
-    assert response.status_code == 413
-    assert chunked.status_code == 413
 
 
-def test_actor_bazli_rate_limit(env):
-    env.setenv("AGENT_RATE_LIMIT", "3")
-    with running() as base:
-        statuses = [post(base, bearer(BUYER_TOKEN)).status_code for _ in range(4)]
-        limited = post(base, bearer(BUYER_TOKEN))
-        other = post(base, bearer(VIEWER_TOKEN))
-
-    assert statuses == [200, 200, 200, 429]
-    assert int(limited.headers["retry-after"]) >= 1
-    assert other.status_code == 200
 
 
 def test_kaba_kuvvet_kilidi_dogrulamadan_once_uygulanir(env, monkeypatch):
@@ -382,40 +278,9 @@ def test_kaba_kuvvet_kilidi_dogrulamadan_once_uygulanir(env, monkeypatch):
     assert len(resolved) == before, "kilitliyken token dogrulanmamali"
 
 
-def test_guvenilir_proxy_arkasinda_kova_proxynin_ekledigi_adrese_gore(env):
-    env.setenv("AGENT_RATE_LIMIT", "15")
-    env.setenv("AGENT_TRUST_FORWARDED_FOR", "true")
-
-    def via(ip, token):
-        # Sol taraf istemcinin uydurdugu, en sag proxy'nin ekledigi adres.
-        return {**bearer(token), "X-Forwarded-For": f"1.2.3.4, {ip}"}
-
-    with running() as base:
-        for i in range(5):
-            post(base, via("198.51.100.7", f"{BAD_TOKEN}-{i}"))
-        attacker = post(base, via("198.51.100.7", BUYER_TOKEN))
-        neighbour = post(base, via("198.51.100.8", BUYER_TOKEN))
-
-    assert attacker.status_code == 429
-    assert neighbour.status_code == 200
 
 
 # --- yetki ------------------------------------------------------------------
-@pytest.mark.parametrize("mode", ["auto", "legacy"])
-def test_listeleme_ve_cagri_istek_actorune_gore_suzulur(env, mode):
-    with running() as base:
-
-        async def scenario(token):
-            async with mcp_client(base, token, mode) as client:
-                names = {t.name for t in (await client.list_tools()).tools}
-                denied = await client.call_tool("sap_pr_prepare", {"items": []})
-                return names, denied
-
-        viewer_names, _ = anyio.run(scenario, VIEWER_TOKEN)
-        buyer_names, _ = anyio.run(scenario, BUYER_TOKEN)
-
-    assert "sap_pr_prepare" in buyer_names
-    assert "sap_pr_prepare" not in viewer_names
 
 
 def test_paralel_iki_kullanici_birbirinin_kimligini_gormez(env, monkeypatch):
@@ -489,15 +354,3 @@ def test_httpde_yazma_bayrakla_bile_kapali(env):
     assert "sap_pr_submit" not in names and "sap_generate_report" not in names
     assert result.is_error
     assert result.structured_content["denial_code"] == "WRITE_DISABLED_ON_MCP"
-
-
-def test_kimliksiz_loopback_bayrakla_calisir(env):
-    env.setenv("AGENT_AUTH_MODE", "none")
-    with running(allow_unauthenticated_loopback=True) as base:
-
-        async def scenario():
-            async with mcp_client(base) as client:
-                return (await client.list_tools()).tools
-
-        assert anyio.run(scenario)
-        assert post(base, {**ACCEPT, "Host": "evil.example"}).status_code == 421

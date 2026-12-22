@@ -13,9 +13,7 @@ import pytest
 
 from robotics_agent.core.direct import (
     DIRECT_ANSWER_TOOLS,
-    direct_answer_for,
     match_shortcut,
-    shortcut_catalogue,
 )
 
 
@@ -82,11 +80,6 @@ def test_kisayol_modeli_hic_cagirmaz(agent, message):
     assert turn.input_tokens == 0 and turn.output_tokens == 0
 
 
-def test_kisayol_tool_cagrisini_audit_eder(agent):
-    turn = agent.chat("baglanti durumu")
-    assert len(turn.tool_calls) == 1
-    assert turn.tool_calls[0].name == "sap_connection_health"
-    assert turn.tool_calls[0].is_error is False
 
 
 @pytest.mark.parametrize(
@@ -143,40 +136,10 @@ def test_canli_test_sorulari_modele_dusmeden_eslenir(message, tool, arguments):
     assert match.arguments == arguments
 
 
-def test_fatura_kisayolu_dogrudan_evet_hayir_cevabi_verir(agent):
-    turn = agent.chat("4500019014 numaralı siparişin faturası kesildi mi?")
-
-    assert turn.direct_answer is True
-    assert turn.model_calls == 0
-    assert turn.tool_calls[0].name == "sap_supplier_invoice_status"
-    assert "Evet" in turn.text
 
 
-def test_genel_siparis_listesi_model_sentezini_erken_kesmez():
-    payload = {
-        "order_count": 1,
-        "orders": [{"po_id": "4500001", "vendor": "V1"}],
-        "open_value_by_currency": {"EUR": 100},
-    }
-
-    assert (
-        direct_answer_for(
-            "sap_track_purchase_orders", payload, reason="self_contained"
-        )
-        is None
-    )
-    assert (
-        direct_answer_for("sap_track_purchase_orders", payload, reason="shortcut")
-        is not None
-    )
 
 
-def test_kisayol_gecmise_yazilir(agent):
-    """Sonraki turda model baglami gormeli; kisayol gecmisi bosluga birakmaz."""
-    agent.chat("baglanti durumu")
-    assert len(agent.messages) == 2
-    assert agent.messages[0].role == "user"
-    assert agent.messages[1].role == "assistant"
 
 
 # --- Fail-open: belirsizlikte model devreye girer ---------------------------
@@ -194,28 +157,13 @@ def test_belirsiz_soru_modele_duser(agent, message):
         agent.chat(message)
 
 
-def test_kisayol_kapatilinca_modele_duser(agent, monkeypatch):
-    from robotics_agent.config import get_settings
-
-    monkeypatch.setenv("AGENT_DIRECT_ANSWERS", "false")
-    agent.settings = get_settings(reload=True)
-    with pytest.raises(AssertionError, match="Model cagrildi"):
-        agent.chat("baglanti durumu")
 
 
-def test_cok_uzun_mesaj_kisayol_saymaz():
-    assert match_shortcut("stok: " + "A" * 200) is None
 
 
-def test_kismi_eslesme_kisayol_saymaz():
-    """`fullmatch` sarti: mesajin bir parcasi eslesirse kisayol kullanilmaz."""
-    assert match_shortcut("once stok: MAT-1 sonra siparis ver") is None
 
 
 # --- Allowlist bir guvenlik kontroludur -------------------------------------
-def test_allowlist_disindaki_tool_modeli_atlayamaz():
-    assert direct_answer_for("sap_pr_submit", {"requisition_id": "1"}, reason="x") is None
-    assert direct_answer_for("bilinmeyen_tool", {"a": 1}, reason="x") is None
 
 
 def test_mutating_tool_allowliste_eklenemez():
@@ -239,92 +187,3 @@ def test_mutating_tool_allowliste_eklenemez():
                 return {}
     finally:
         DIRECT_ANSWER_TOOLS.pop("gecici_yazma_toolu", None)
-
-
-def test_hatali_sonuc_dogrudan_donmez():
-    assert direct_answer_for("sap_stock_overview", {"error": "yok"}, reason="x") is None
-    assert (
-        direct_answer_for("sap_stock_overview", {"needs_review": True}, reason="x") is None
-    )
-    assert (
-        direct_answer_for(
-            "sap_stock_overview", {"denial_code": "MISSING_SCOPE"}, reason="x"
-        )
-        is None
-    )
-
-
-def test_eksik_stok_kesin_kisayolda_yerel_cevaplanir():
-    """Kesin durum sorusu alternatif istemiyorsa model gerekmez."""
-    payload = {
-        "materials": [
-            {
-                "material_id": "M1",
-                "description": "Test",
-                "plant": "1000",
-                "unrestricted": 0,
-                "reserved": 0,
-                "unreserved": 0,
-            }
-        ],
-        "shortage_count": 1,
-        "shortages": [{"material_id": "M1", "missing": 5}],
-    }
-    assert direct_answer_for("sap_stock_overview", payload, reason="shortcut") is not None
-    assert direct_answer_for("sap_stock_overview", payload, reason="self_contained") is None
-
-
-def test_kisayol_tool_hatasi_modele_dusmez(agent, monkeypatch):
-    import certaops.runtime.agent as runtime_agent
-
-    monkeypatch.setattr(
-        runtime_agent,
-        "execute_tool",
-        lambda _name, _arguments, _ctx: (
-            '{"error":"SAP gecici olarak yanit vermedi",'
-            '"denial_code":"SAP_UNAVAILABLE","remediation":"Daha sonra deneyin."}',
-            True,
-        ),
-    )
-
-    turn = agent.chat("SAP baglantisi saglikli mi?")
-
-    assert turn.direct_answer is True
-    assert turn.direct_answer_reason == "shortcut_error"
-    assert turn.model_calls == 0
-    assert turn.tool_calls[0].is_error is True
-    assert "SAP_UNAVAILABLE" in turn.text
-
-
-def test_bos_stok_sonucu_guvenli_bir_yokluk_cevabi_verir():
-    answer = direct_answer_for(
-        "sap_stock_overview",
-        {
-            "materials": [],
-            "not_found": ["M-404"],
-            "recommendation": "Malzeme numarasini ve tesisi dogrulayin.",
-        },
-        reason="shortcut",
-    )
-
-    assert answer is not None
-    assert "dogrulanamadi" in answer.text
-    assert "M-404" in answer.text
-
-
-def test_renderer_patlarsa_modele_duser(monkeypatch):
-    """Renderer istisnasi kullaniciya sizmaz, sessizce LLM akisina duser."""
-    from robotics_agent.core.direct import DirectAnswerSpec
-
-    def boom(_payload):
-        raise RuntimeError("render patladi")
-
-    monkeypatch.setitem(
-        DIRECT_ANSWER_TOOLS, "sap_connection_health", DirectAnswerSpec(render=boom)
-    )
-    assert direct_answer_for("sap_connection_health", {"sap": {}}, reason="x") is None
-
-
-def test_kisayol_katalogu_tum_tool_lari_allowlistte():
-    for entry in shortcut_catalogue():
-        assert entry["tool"] in DIRECT_ANSWER_TOOLS

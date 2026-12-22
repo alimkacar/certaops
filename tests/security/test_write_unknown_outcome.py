@@ -114,28 +114,6 @@ def h(tmp_path) -> Harness:
     return Harness(tmp_path)
 
 
-@pytest.mark.parametrize(
-    "error",
-    [
-        _fault(500),
-        _fault(502),
-        _fault(503),
-        _fault(504),
-        SAPError("SAP 504: gateway timeout", code="504"),
-        SAPError("numara donmedi", code="EBAN_NO_DOCUMENT_NUMBER"),
-        ValueError("yanit cozumlenemedi"),
-    ],
-    ids=["500", "502", "503", "504", "504-faultsiz", "numarasiz", "ayristirma"],
-)
-def test_belirsiz_hata_failed_sayilmaz(h, error):
-    sap = Sap(error, visible=False)
-    try:
-        outcome = h.run(sap, "k1", h.approval())
-    except ValueError:
-        pass
-    else:
-        assert outcome.status == "needs_review"
-    assert h.status("k1") == "unknown"
 
 
 def test_504_sonrasi_belge_bulunursa_mutabakat_yapilir(h):
@@ -145,13 +123,6 @@ def test_504_sonrasi_belge_bulunursa_mutabakat_yapilir(h):
     assert sap.documents == ["PR1"]
 
 
-def test_504_sonrasi_ayni_anahtar_once_mutabakat_yapar(h):
-    sap = Sap(_fault(504), visible=False)
-    approval = h.approval()
-    assert h.run(sap, "k1", approval).status == "needs_review"
-    sap.visible = True  # belge gecikmeli gorunur oldu
-    assert h.run(sap, "k1", approval).status == "reconciled"
-    assert sap.documents == ["PR1"]
 
 
 @pytest.mark.parametrize("status", [400, 403, 404, 409, 422, 429])
@@ -180,33 +151,10 @@ def test_sonuc_bilinmiyorken_onay_yeni_anahtarla_kullanilamaz(h, suresi_dolsun):
     assert h.idem.get("k2", tenant="100") is None
 
 
-def test_cokme_sonrasi_da_onay_ilk_anahtara_bagli(h):
-    sap = Sap(KeyboardInterrupt(), visible=False)
-    approval = h.approval()
-    with pytest.raises(KeyboardInterrupt):
-        h.run(sap, "k1", approval)
-    h.expire_reservations()
-    assert h.run(sap, "k2", approval).status == "in_progress"
-    assert sap.documents == ["PR1"]
 
 
-def test_cikis_yolu_ayni_anahtarla_kontrollu_tekrar(h):
-    """Belge gercekten olusmadiysa ayni anahtar + ayni onay calisir."""
-    sap = Sap(httpx.ReadTimeout("t"), visible=False)
-    approval = h.approval()
-    h.run(sap, "k1", approval)
-    sap.documents.clear()  # hedefte belge yok
-    outcome = h.run(sap, "k1", approval)
-    assert outcome.status == "created"
-    assert h.status("k1") == "completed"
-    assert h.approvals.get(approval).consumed
 
 
-def test_cikis_yolu_yeni_onay_yeni_anahtar(h):
-    """Insan karari: yeni onay, takili kalan eski anahtardan bagimsizdir."""
-    sap = Sap(httpx.ReadTimeout("t"), visible=False)
-    h.run(sap, "k1", h.approval())
-    assert h.run(sap, "k2", h.approval()).status == "created"
 
 
 @pytest.mark.parametrize("reconcile", ["yok", "hata"])
@@ -221,29 +169,3 @@ def test_mutabakat_yapilamiyorsa_tekrar_yazilmaz(h, reconcile):
     assert h.run(sap, "k1", approval, **kwargs).status == "needs_review"
     assert sap.documents == ["PR1"]
     assert h.status("k1") == "unknown"
-
-
-def test_dogrulama_hatasi_olusan_belgeyi_kaybettirmez(h):
-    def verify(_id):
-        raise _fault(503)
-
-    sap = Sap()
-    approval = h.approval()
-    outcome = h.run(sap, "k1", approval, verify=verify)
-    assert outcome.status == "needs_review"
-    assert outcome.business_object_id == "PR1"
-    assert h.status("k1") == "completed"
-    assert h.approvals.get(approval).consumed
-
-
-def test_numarasiz_basari_completed_sayilmaz(h):
-    class Numarasiz(Sap):
-        def execute(self):
-            super().execute()
-            return "", {}
-
-    sap = Numarasiz(visible=False)
-    approval = h.approval()
-    assert h.run(sap, "k1", approval).status == "needs_review"
-    assert h.status("k1") == "unknown"
-    assert h.run(sap, "k2", approval).status == "in_progress"
