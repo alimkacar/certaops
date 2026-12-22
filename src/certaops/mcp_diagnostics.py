@@ -2,8 +2,8 @@
 
 Bu modul web arayuzune MCP'yi *yonetim motoru* olarak eklemez. Arayuz HTTP
 API'yi kullanmaya devam eder; buradaki kod yalnizca ayri bir MCP istemcisinin
-baglanacagi yerel stdio sunucusunu tarif eder ve ``initialize + tools/list``
-el sikismasini gercek bir alt surecle dogrular.
+baglanacagi yerel stdio sunucusunu tarif eder ve el sikisma + ``tools/list``
+akisini gercek bir alt surecle dogrular (MCP SDK v2 istemcisi).
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ import importlib.util
 import os
 import sys
 import time
-from datetime import timedelta
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
@@ -139,8 +138,7 @@ async def probe_stdio(settings: Any, *, timeout_seconds: float = 10.0) -> dict[s
 
     try:
         import anyio
-        from mcp import ClientSession, StdioServerParameters
-        from mcp.client.stdio import stdio_client
+        from mcp import Client, StdioServerParameters
     except ImportError as exc:  # pragma: no cover - _sdk_version ile ayni kapi
         raise MCPProbeError("MCP istemci kutuphanesi yuklenemedi.") from exc
 
@@ -165,16 +163,10 @@ async def probe_stdio(settings: Any, *, timeout_seconds: float = 10.0) -> dict[s
     started = time.perf_counter()
     try:
         with anyio.fail_after(timeout_seconds):
-            async with (
-                stdio_client(server) as (read_stream, write_stream),
-                ClientSession(
-                    read_stream,
-                    write_stream,
-                    read_timeout_seconds=timedelta(seconds=timeout_seconds),
-                ) as session,
-            ):
-                initialized = await session.initialize()
-                listed = await session.list_tools()
+            async with Client(server, read_timeout_seconds=timeout_seconds) as client:
+                listed = await client.list_tools()
+                server_info = client.server_info
+                protocol_version = client.protocol_version
     except TimeoutError as exc:
         raise MCPProbeError(f"MCP stdio el sikismasi {timeout_seconds:g} saniyede tamamlanmadi.") from exc
     except MCPProbeError:
@@ -188,12 +180,11 @@ async def probe_stdio(settings: Any, *, timeout_seconds: float = 10.0) -> dict[s
 
     names = sorted(tool.name for tool in listed.tools)
     write_names = [name for name in names if name in REGISTRY and REGISTRY[name].risk_tier.is_mutating]
-    server_info = initialized.serverInfo
     return {
         "ok": True,
-        "server_name": server_info.name,
-        "server_version": server_info.version,
-        "protocol_version": initialized.protocolVersion,
+        "server_name": server_info.name if server_info else SERVER_NAME,
+        "server_version": server_info.version if server_info else "",
+        "protocol_version": protocol_version,
         "transport": "stdio",
         "duration_ms": round((time.perf_counter() - started) * 1000),
         "tool_count": len(names),
