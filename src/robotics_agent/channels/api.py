@@ -1,7 +1,7 @@
 """FastAPI servisi (guvenli kanal).
 
 Calistirma:
-    uvicorn certaops.api:app --reload --port 8000
+    uvicorn certaops.api:app --reload --port 8000 --no-proxy-headers
 veya
     python run_api.py
 
@@ -16,8 +16,13 @@ API guvenlik ve sureklilik kapilari burada uygulanir:
 
 from __future__ import annotations
 
+import contextvars
+import inspect
+import ipaddress
 import json
 import logging
+import queue
+import re
 import threading
 import uuid
 from contextlib import asynccontextmanager, suppress
@@ -47,12 +52,14 @@ from ..core import (
     get_state_db,
     shortcut_catalogue,
 )
+from ..core.approvals import require_approver_org_scope
 from ..observability import TelemetryCollector, log_context, mask_payload, truncate_preview
 from ..privacy import RetentionSweeper, StreamSanitizer, sanitize_for_client
 from ..sap import get_backend, reset_backend
 from ..security_at_rest import maybe_cipher
 from ..tools import REGISTRY, load_all_tools, registry_contracts, visible_tool_names
-from .auth import AuthenticationError, Authenticator, SharedRateLimiter
+from .auth import AuthenticationError, Authenticator, SharedRateLimiter, client_bucket
+from .investigate import build_investigate_router
 from .ui import UI_SECURITY_HEADERS, build_ui_router, mount_assets
 
 log = logging.getLogger(__name__)
@@ -146,6 +153,9 @@ _agent_fingerprints: dict[str, str] = {}
 #: soket sizintisi) ve kapasite eviction'indaki `next(iter(...))` sozluk
 #: ayni anda degistiginde `RuntimeError` atabiliyordu.
 _agents_lock = threading.Lock()
+#: Ayni anda calisan akis iscisi ust siniri. Istemci kopsa da tur surdugu icin
+#: Starlette threadpool'u bu sayiyi sinirlamaz.
+_stream_slots = threading.BoundedSemaphore(32)
 # Periyodik saklama temizligi ve paylasilan okuma cache'i.
 # Cache tek ornek olmak zorunda: invalidation ancak tum okuyucular ayni depoyu
 # goruyorsa ise yarar.
@@ -241,7 +251,10 @@ class ApprovalDecision(BaseModel):
     max_value: float | None = Field(
         default=None, description="Onayin gecerli oldugu ust tutar siniri."
     )
-    requested_by: str = Field(default="", description="Talebi hazirlayan kullanici.")
+    requested_by: str = Field(
+        default="",
+        description="Zorunlu. Onayli islemi yurutecek kullanicinin kimligi (subject).",
+    )
 
 
 class ApprovalResponse(BaseModel):
@@ -257,10 +270,46 @@ class ErrorResponse(BaseModel):
     correlation_id: str = ""
 
 
+# --- Host dogrulamasi (DNS rebinding) ---------------------------------------
+_HOST_HEADER = re.compile(r"(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9_.\-]+)(?::\d{1,5})?")
+
+
+def _host_name(value: str) -> str:
+    """`Host` degerinden port'suz makine adi; bicim bozuksa bos metin."""
+    match = _HOST_HEADER.fullmatch(value)
+    return match.group(1).strip("[]").lower() if match else ""
+
+
+def _is_loopback_name(name: str) -> bool:
+    if name == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+def _host_allowed(header: str) -> bool:
+    """Tarayici, saldirganin alan adini bu makineye cozdurse de `Host`ta o adi yollar.
+
+    Kimlik dogrulama kapaliyken tek savunma budur: yalniz loopback adlari.
+    Aciksa `AGENT_ALLOWED_HOSTS` doluysa uygulanir.
+    """
+    security = _settings.security
+    if security.auth_mode == "none":
+        return _is_loopback_name(_host_name(header))
+    if not security.allowed_hosts:
+        return True
+    allowed = {
+        _host_name(entry.removesuffix(":*")) or entry.lower() for entry in security.allowed_hosts
+    }
+    return _host_name(header) in allowed
+
+
 # --- Middleware -------------------------------------------------------------
 @app.middleware("http")
 async def _guard_middleware(request: Request, call_next):
-    """Correlation ID, istek boyutu ve yapilandirilmis hata sarmalayicisi."""
+    """Correlation ID, Host, istek boyutu ve yapilandirilmis hata sarmalayicisi."""
     correlation_id = request.headers.get("X-Correlation-ID") or f"api-{uuid.uuid4().hex[:12]}"
     request.state.correlation_id = correlation_id
 
@@ -271,6 +320,16 @@ async def _guard_middleware(request: Request, call_next):
     # ayri threadpool cagrilarinda yasadigi icin oradaki bir bind uc noktaya
     # ulasmaz); o iki alani runtime turu kendi basinda baglar.
     with log_context(correlation_id=correlation_id, channel="api"):
+        if not _host_allowed(request.headers.get("host", "")):
+            return JSONResponse(
+                status_code=421,
+                content={
+                    "error": "Host basligi kabul edilmiyor.",
+                    "code": "HOST_NOT_ALLOWED",
+                    "correlation_id": correlation_id,
+                },
+            )
+
         declared = request.headers.get("content-length")
         limit = _settings.security.max_request_bytes
         if declared and declared.isdigit() and int(declared) > limit:
@@ -329,45 +388,45 @@ async def _guard_middleware(request: Request, call_next):
 
 # --- Bagimliliklar ----------------------------------------------------------
 def _client_bucket(request: Request) -> str:
-    """Kimlik yokken sayim icin istemci kimligi.
+    return client_bucket(request, trust_forwarded_for=_settings.security.trust_forwarded_for)
 
-    Ters proxy arkasinda `request.client.host` proxy'nin adresidir; bu yuzden
-    ONUNDE guvenilir bir proxy oldugu YAPILANDIRMAYLA bildirilmisse ilk atlama
-    tercih edilir (`AGENT_TRUST_FORWARDED_FOR=true`).
 
-    Baslik kosulsuz okunamaz. Deger yetki kararinda kullanilmasa da kimlik
-    dogrulama BASARISIZLIKLARINI sayan kovanin anahtaridir: her istekte farkli
-    bir `X-Forwarded-For` gonderen bir istemci her defasinda bos bir kovaya
-    duser ve kaba kuvvet limiti hic devreye girmez. Ayni yolla kova tablosu da
-    saldirganin belirledigi anahtarlarla doldurulabilir.
+def _auth_locked(request: Request) -> HTTPException:
+    retry_after = _auth_failure_limiter.retry_after()
+    return HTTPException(
+        status_code=429,
+        detail={
+            "error": "Cok fazla basarisiz kimlik dogrulama denemesi.",
+            "code": "AUTH_RATE_LIMITED",
+            "retry_after_s": retry_after,
+            "correlation_id": getattr(request.state, "correlation_id", ""),
+        },
+        headers={"Retry-After": str(retry_after)},
+    )
+
+
+def _reject_if_locked(request: Request) -> None:
+    """Kilitli kovadan gelen istek token DOGRULANMADAN reddedilir.
+
+    Aksi halde kilit yalniz yanlis tahminleri gizler; dogru tahmin yine 200
+    alir ve kaba kuvvet devam eder.
     """
-    if _settings.security.trust_forwarded_for:
-        forwarded = request.headers.get("X-Forwarded-For", "")
-        if forwarded:
-            return f"authfail:{forwarded.split(',')[0].strip()[:64]}"
-    client = request.client
-    return f"authfail:{client.host if client else 'unknown'}"
+    if _auth().enabled and _auth_failure_limiter.blocked(_client_bucket(request)):
+        raise _auth_locked(request)
 
 
 def current_actor(request: Request) -> ActorContext:
     """Authorization basligindan dogrulanmis actor uretir."""
+    _reject_if_locked(request)
+    header = request.headers.get("Authorization")
     try:
-        actor = _auth().resolve(request.headers.get("Authorization"))
+        actor = _auth().resolve(header)
     except AuthenticationError as exc:
-        # Basarisiz deneme SAYILIR. Onceki halde bu satira gelen istek hicbir
-        # sayaca dokunmadan 401 aliyordu: gecersiz token'la kaba kuvvet
-        # denemesi sinirsiz hizda yapilabiliyordu.
-        allowed, _ = _auth_failure_limiter.check(_client_bucket(request))
-        if not allowed:
-            raise HTTPException(
-                status_code=429,
-                detail={
-                    "error": "Cok fazla basarisiz kimlik dogrulama denemesi.",
-                    "code": "AUTH_RATE_LIMITED",
-                    "retry_after_s": _auth_failure_limiter.retry_after(),
-                    "correlation_id": getattr(request.state, "correlation_id", ""),
-                },
-            ) from exc
+        # Belirtecsiz istek tahmin degildir ve sayilmaz (MCP kanaliyla ayni).
+        if header is not None and not _auth_failure_limiter.record_failure(
+            _client_bucket(request), header
+        ):
+            raise _auth_locked(request) from exc
         raise HTTPException(
             status_code=401,
             detail={
@@ -379,13 +438,15 @@ def current_actor(request: Request) -> ActorContext:
 
     allowed, _ = _rate_limiter.check(f"{actor.tenant}:{actor.subject}")
     if not allowed:
+        retry_after = _rate_limiter.retry_after()
         raise HTTPException(
             status_code=429,
             detail={
                 "error": "Istek limiti asildi.",
                 "code": "RATE_LIMITED",
-                "retry_after_s": _rate_limiter.retry_after(),
+                "retry_after_s": retry_after,
             },
+            headers={"Retry-After": str(retry_after)},
         )
     return actor
 
@@ -431,6 +492,10 @@ def _agent_for(actor: ActorContext, session_id: str) -> SAPAgentRuntime:
             status_code=503, detail={"error": str(exc), "code": "AGENT_UNAVAILABLE"}
         ) from exc
 
+    # Saglayici parca parca uretebiliyorsa ac. Yalniz `on_text` veren kanal
+    # (/chat/stream) icin etkilidir.
+    agent.stream = _supports_on_text(getattr(agent, "provider", None))
+
     # 3) Yayimlama kilit altinda. Bu arada baska bir istek ayni anahtar icin
     #    runtime kurmus olabilir: kazanan tektir, kaybeden KAPATILIR.
     evicted_runtimes: list[SAPAgentRuntime] = []
@@ -460,6 +525,13 @@ def _agent_for(actor: ActorContext, session_id: str) -> SAPAgentRuntime:
         with suppress(Exception):
             stale.close()
     return agent
+
+
+def _supports_on_text(provider: Any) -> bool:
+    try:
+        return "on_text" in inspect.signature(provider.generate).parameters
+    except (AttributeError, TypeError, ValueError):
+        return False
 
 
 def _evict_runtime(actor: ActorContext, session_id: str) -> None:
@@ -497,12 +569,13 @@ def _health_viewer(request: Request) -> ActorContext | None:
     header = request.headers.get("Authorization")
     if not header:
         return None
+    _reject_if_locked(request)
     try:
         return _auth().resolve(header)
     except AuthenticationError:
         # Gecersiz token yine de SAYILIR; aksi halde /health kaba kuvvet icin
         # limitlenmemis bir kapi olurdu.
-        _auth_failure_limiter.check(_client_bucket(request))
+        _auth_failure_limiter.record_failure(_client_bucket(request), header)
         return None
 
 
@@ -664,6 +737,68 @@ def _tool_call_out(call: Any) -> ToolCallOut:
     )
 
 
+# --- Tur yasam dongusu ------------------------------------------------------
+# Lease her cikis yolunda TAM BIR KEZ ya commit edilir ya da birakilir:
+# `_open_turn` basarisiz olursa birakir; basarili olursa sorumluluk
+# `_complete_turn`e gecer.
+def _open_turn(actor: ActorContext, session_id: str | None) -> tuple[Any, SAPAgentRuntime]:
+    """Lease alir, oturumun runtime'ini hazirlar.
+
+    Lease MODEL VE TOOL CALISMADAN ONCE alinir. Ayni oturuma paralel ikinci
+    bir istek gelirse burada reddedilir; boylece iki tur ayni transcript
+    uzerine yazmaz ve ikinci bir SAP yazmasi hic baslamaz.
+    """
+    try:
+        lease = _session_store._acquire_turn(session_id, actor=actor)  # noqa: SLF001
+    except SessionBusy as exc:
+        raise HTTPException(
+            status_code=409, detail={"error": str(exc), "code": "SESSION_BUSY"}
+        ) from exc
+    except SessionOwnershipError as exc:
+        raise HTTPException(
+            status_code=403, detail={"error": str(exc), "code": "SESSION_NOT_OWNED"}
+        ) from exc
+    try:
+        record = lease.record
+        agent = _agent_for(actor, record.session_id)
+        # Kalici depodan gecmisi geri yukle: restart ve baska worker sonrasi
+        # tutarlilik. Kayit JSON'dur; `ModelMessage`e geri cevrilmeden
+        # saglayiciya verilemez.
+        agent.messages = messages_from_dicts(record.messages)
+        if record.active_packs:
+            agent.active_packs = list(record.active_packs)
+    except BaseException:
+        _session_store._release_turn(lease)  # noqa: SLF001
+        raise
+    return lease, agent
+
+
+class _TurnConflict(Exception):
+    """Tur calisti ama oturum bu arada degistigi icin kaydedilemedi."""
+
+    def __init__(self, turn: Any, cause: SessionConflict) -> None:
+        super().__init__(str(cause))
+        self.turn = turn
+
+
+def _complete_turn(lease: Any, agent: SAPAgentRuntime, message: str, **callbacks: Any) -> Any:
+    """Turu calistirip oturumu kaydeder."""
+    record = lease.record
+    try:
+        turn = agent.chat(message, **callbacks)
+        record.messages = messages_to_dicts(agent.messages)
+        record.active_packs = list(agent.active_packs)
+        record.turn_count += 1
+        try:
+            _session_store._commit_turn(lease)  # noqa: SLF001
+        except SessionConflict as exc:
+            raise _TurnConflict(turn, exc) from exc
+    except BaseException:
+        _session_store._release_turn(lease)  # noqa: SLF001
+        raise
+    return turn
+
+
 @app.post("/chat/stream", summary="Agent ile konus (parca parca yanit)")
 def chat_stream(
     request: ChatRequest,
@@ -672,9 +807,9 @@ def chat_stream(
 ) -> Any:
     """Model metnini uretildikce yollar (SSE).
 
-    Ne DEGISTIRIR: toplam sure aynidir - is yine ayni. Degisen sey ilk
-    karakterin ekranda gorunme suresi; uzun bir yanitta kullanici bos ekrana
-    degil olusan metne bakar.
+    Tur ayri bir is parcaciginda calisir; saglayici parcalari kuyruk
+    uzerinden aninda yayimlanir. Saglayici parcali uretimi desteklemiyorsa
+    her model yaniti tek parca olarak yollanir.
 
     Guvenlik: akan metin **parca parca** temizlenir. Naif yaklasim (her
     parcayi tek basina `sanitize_text`ten gecirmek) saglam degildir - bir
@@ -682,9 +817,13 @@ def chat_stream(
     `StreamSanitizer` bunun icin bir kuyruk bekletir; garanti tek seferlik
     yolla ayni kalir.
 
-    Tool cagrilari ve oturum kaydi akista DEGISMEZ: her ikisi de tur
-    bittikten sonra, tek seferlik yolla ayni sirada islenir. Yani yarim bir
-    metin parcasi hicbir SAP yazmasini tetikleyemez.
+    Kanonik yanit `done.reply`dir: saglayici akis ortasinda yeniden denerse ya
+    da runtime yarim kalmis bir yaniti gecersiz sayarsa akan parcalar ondan
+    farkli olabilir; istemci son halde `reply`i gostermelidir.
+
+    Istemci kopmasi turu IPTAL ETMEZ (`/chat` ile ayni): yarida kesilen bir
+    turda yapilmis SAP islemi transcript'te kaybolurdu. Tur tamamlanir,
+    oturum kaydedilir ve lease isci parcaciginda birakilir.
     """
     if not _settings.ui.stream_enabled:
         raise HTTPException(
@@ -698,76 +837,84 @@ def chat_stream(
         raise HTTPException(
             status_code=400, detail={"error": "message bos olamaz.", "code": "EMPTY_MESSAGE"}
         )
+    if not _stream_slots.acquire(blocking=False):
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "Es zamanli akis siniri dolu; biraz sonra tekrar deneyin.",
+                "code": "STREAM_CAPACITY",
+            },
+        )
+
+    # Kuyruk ayrica sinirlanmaz: boyu modelin cikti token siniriyla sinirlidir
+    # ve ureticiyi bekletmek, okumayan bir istemcinin turu durdurmasi olurdu.
+    events: queue.SimpleQueue[tuple[str, Any] | None] = queue.SimpleQueue()
+
+    def _work() -> None:
+        try:
+            turn = _complete_turn(
+                lease, agent, request.message, on_text=lambda p: events.put(("text", p))
+            )
+            events.put(("done", turn))
+        except _TurnConflict as exc:
+            events.put(("error", {"error": str(exc), "code": "SESSION_CONFLICT"}))
+        except Exception as exc:  # noqa: BLE001
+            log.exception("chat stream hatasi")
+            events.put(
+                ("error", {"error": "Agent turu tamamlanamadi.", "code": type(exc).__name__})
+            )
+        finally:
+            _stream_slots.release()
+            events.put(None)
 
     try:
-        lease = _session_store._acquire_turn(  # noqa: SLF001
-            request.session_id, actor=actor
+        lease, agent = _open_turn(actor, request.session_id)
+        # Isci burada baslar, govde ureticisinde degil: istemci govdeyi hic
+        # okumadan koparsa uretici hic calismaz ve lease sizardi.
+        worker = threading.Thread(
+            target=contextvars.copy_context().run, args=(_work,), name="certaops-stream"
         )
-    except SessionBusy as exc:
-        raise HTTPException(status_code=409, detail={"error": str(exc), "code": "SESSION_BUSY"}) from exc
-    except SessionOwnershipError as exc:
-        raise HTTPException(
-            status_code=403, detail={"error": str(exc), "code": "SESSION_NOT_OWNED"}
-        ) from exc
-
-    record = lease.record
-    agent = _agent_for(actor, record.session_id)
-    agent.messages = messages_from_dicts(record.messages)
-    if record.active_packs:
-        agent.active_packs = list(record.active_packs)
+        try:
+            worker.start()
+        except BaseException:
+            _session_store._release_turn(lease)  # noqa: SLF001
+            raise
+    except BaseException:
+        _stream_slots.release()
+        raise
+    session_id = lease.record.session_id
 
     def _events():
         sanitizer = StreamSanitizer(actor=actor, settings=_settings)
-        chunks: list[str] = []
-
-        def _on_text(piece: str) -> None:
-            chunks.append(piece)
-
-        try:
-            turn = agent.chat(request.message, on_text=_on_text)
-        except Exception as exc:  # noqa: BLE001
-            _session_store._release_turn(lease)  # noqa: SLF001
-            log.exception("chat stream hatasi")
-            yield _sse("error", {"error": "Agent turu tamamlanamadi.", "code": type(exc).__name__})
-            return
-
-        # Parcalar temizlenip sirayla yollanir. Saglayici parcalari zaten
-        # `chunks` icinde biriktirdi; buradaki dongu onlari sinir-guvenli
-        # sekilde yayimlar.
-        for piece in chunks:
-            emitted = sanitizer.feed(piece)
-            if emitted:
-                yield _sse("text", {"delta": emitted})
-        tail = sanitizer.flush()
-        if tail:
-            yield _sse("text", {"delta": tail})
-
-        record.messages = messages_to_dicts(agent.messages)
-        record.active_packs = list(agent.active_packs)
-        record.turn_count += 1
-        try:
-            _session_store._commit_turn(lease)  # noqa: SLF001
-        except SessionConflict as exc:
-            _session_store._release_turn(lease)  # noqa: SLF001
-            yield _sse("error", {"error": str(exc), "code": "SESSION_CONFLICT"})
-            return
-
-        yield _sse(
-            "done",
-            {
-                "session_id": record.session_id,
-                # Tam metin yine TEK SEFERLIK kapidan gecer: akan parcalar bir
-                # kolayliktir, kanonik yanit budur.
-                "reply": sanitize_for_client(turn.text, actor=actor, settings=_settings),
-                "tool_call_count": len(turn.tool_calls),
-                "iterations": turn.iterations,
-                "input_tokens": turn.input_tokens,
-                "output_tokens": turn.output_tokens,
-                "direct_answer": turn.direct_answer,
-                "needs_review": turn.needs_review,
-                "correlation_id": turn.correlation_id,
-            },
-        )
+        while (item := events.get()) is not None:
+            kind, value = item
+            if kind == "text":
+                emitted = sanitizer.feed(value)
+                if emitted:
+                    yield _sse("text", {"delta": emitted})
+                continue
+            if kind == "error":
+                yield _sse("error", value)
+                continue
+            tail = sanitizer.flush()
+            if tail:
+                yield _sse("text", {"delta": tail})
+            yield _sse(
+                "done",
+                {
+                    "session_id": session_id,
+                    # Tam metin yine TEK SEFERLIK kapidan gecer: akan parcalar
+                    # bir kolayliktir, kanonik yanit budur.
+                    "reply": sanitize_for_client(value.text, actor=actor, settings=_settings),
+                    "tool_call_count": len(value.tool_calls),
+                    "iterations": value.iterations,
+                    "input_tokens": value.input_tokens,
+                    "output_tokens": value.output_tokens,
+                    "direct_answer": value.direct_answer,
+                    "needs_review": value.needs_review,
+                    "correlation_id": value.correlation_id,
+                },
+            )
 
     return StreamingResponse(
         _events(),
@@ -791,52 +938,11 @@ def chat(
             status_code=400, detail={"error": "message bos olamaz.", "code": "EMPTY_MESSAGE"}
         )
 
-    # Tur lease'i MODEL VE TOOL CALISMADAN ONCE alinir. Ayni oturuma paralel
-    # ikinci bir istek gelirse burada reddedilir; boylece iki tur ayni
-    # transcript uzerine yazmaz ve ikinci bir SAP yazmasi hic baslamaz.
-    try:
-        lease = _session_store._acquire_turn(  # noqa: SLF001
-            request.session_id, actor=actor
-        )
-    except SessionBusy as exc:
-        raise HTTPException(
-            status_code=409,
-            detail={"error": str(exc), "code": "SESSION_BUSY"},
-        ) from exc
-    except SessionOwnershipError as exc:
-        raise HTTPException(
-            status_code=403,
-            detail={"error": str(exc), "code": "SESSION_NOT_OWNED"},
-        ) from exc
+    lease, agent = _open_turn(actor, request.session_id)
     record = lease.record
-    agent = _agent_for(actor, record.session_id)
-    # Kalici depodan gecmisi geri yukle: restart ve baska worker sonrasi tutarlilik.
-    # Kayit JSON'dur; `ModelMessage`e geri cevrilmeden saglayiciya verilemez.
-    agent.messages = messages_from_dicts(record.messages)
-    if record.active_packs:
-        agent.active_packs = list(record.active_packs)
-
     try:
-        turn = agent.chat(request.message)
-    except Exception as exc:  # noqa: BLE001
-        _session_store._release_turn(lease)  # noqa: SLF001
-        log.exception("chat hatasi")
-        raise HTTPException(
-            status_code=502,
-            detail={
-                "error": "Agent turu tamamlanamadi.",
-                "code": type(exc).__name__,
-                "correlation_id": getattr(http_request.state, "correlation_id", ""),
-            },
-        ) from exc
-
-    record.messages = messages_to_dicts(agent.messages)
-    record.active_packs = list(agent.active_packs)
-    record.turn_count += 1
-    try:
-        _session_store._commit_turn(lease)  # noqa: SLF001
-    except SessionConflict as exc:
-        _session_store._release_turn(lease)  # noqa: SLF001
+        turn = _complete_turn(lease, agent, request.message)
+    except _TurnConflict as exc:
         # Ayni oturum baska bir istekte guncellenmis. Turun sonucu kaybolmasin
         # diye kullaniciya acik bir cakisma bildirilir.
         raise HTTPException(
@@ -844,8 +950,18 @@ def chat(
             detail={
                 "error": str(exc),
                 "code": "SESSION_CONFLICT",
-                "reply": turn.text,
-                "correlation_id": turn.correlation_id,
+                "reply": sanitize_for_client(exc.turn.text, actor=actor, settings=_settings),
+                "correlation_id": exc.turn.correlation_id,
+            },
+        ) from exc
+    except Exception as exc:  # noqa: BLE001
+        log.exception("chat hatasi")
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "error": "Agent turu tamamlanamadi.",
+                "code": type(exc).__name__,
+                "correlation_id": getattr(http_request.state, "correlation_id", ""),
             },
         ) from exc
 
@@ -890,7 +1006,13 @@ def create_approval(
 
     Bu uc nokta bilerek agent'in erisemedigi bir yerdedir: model kendi islemini
     onaylayamaz. Onay yalnizca ilgili approve kapsamina sahip bir actor
-    tarafindan verilebilir.
+    tarafindan verilebilir; onaylayanin tesis/sirket kodu/satinalma
+    organizasyonu kapsami da onaylanan payload'i kapsamalidir.
+
+    `requested_by` zorunludur ve istemci beyanidir. Sunucu onu yurutme aninda
+    baglar: `ApprovalStore.validate` onayi yalnizca yurutucu actor
+    `requested_by` ile ayniysa kabul eder. Boylece yanlis bir ad yazmak SoD'yi
+    asmaz, yalnizca kullanilamaz bir onay uretir.
     """
     spec = REGISTRY.get(decision.tool)
     if spec is None:
@@ -913,7 +1035,16 @@ def create_approval(
                 "code": "MISSING_APPROVE_SCOPE",
             },
         )
-    if decision.requested_by and decision.requested_by == actor.subject:
+    requested_by = decision.requested_by.strip()
+    if not requested_by:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": "requested_by zorunlu: onayli islemi yurutecek kullaniciyi belirtin.",
+                "code": "REQUESTER_REQUIRED",
+            },
+        )
+    if requested_by == actor.subject:
         raise HTTPException(
             status_code=403,
             detail={
@@ -935,11 +1066,15 @@ def create_approval(
         )
     gateway = build_approval_gateway(_settings, _approval_store())
     canonical = approval_payload_for(decision.payload)
+    try:
+        require_approver_org_scope(actor, canonical, settings=_settings)
+    except ApprovalError as exc:
+        raise HTTPException(status_code=403, detail={**exc.as_dict(), "code": exc.code}) from exc
     request = ApprovalRequest(
         tool=decision.tool,
         payload=canonical,
         tenant=actor.tenant,
-        requested_by=decision.requested_by,
+        requested_by=requested_by,
         subject_line=f"{decision.tool} onayi",
         diff=[],
         max_value=decision.max_value,
@@ -1005,7 +1140,7 @@ def delete_session(
         raise HTTPException(
             status_code=404, detail={"error": "Oturum bulunamadi.", "code": "SESSION_NOT_FOUND"}
         )
-    _agents.pop(f"{actor.tenant}:{actor.subject}:{session_id}", None)
+    _evict_runtime(actor, session_id)
     return {"deleted": session_id}
 
 
@@ -1013,6 +1148,15 @@ def delete_session(
 def list_sessions(actor: ActorContext = Depends(current_actor)) -> dict[str, Any]:
     records = _session_store.list(actor=actor)
     return {"count": len(records), "sessions": [r.to_summary() for r in records]}
+
+
+# --- Cok alanli inceleme ----------------------------------------------------
+# Kapaliyken (varsayilan) router bostur: uc nokta kayitli olmaz.
+app.include_router(
+    build_investigate_router(
+        settings=_settings, actor_dependency=current_actor, telemetry=_telemetry
+    )
+)
 
 
 # --- Operator arayuzu -------------------------------------------------------

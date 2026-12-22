@@ -328,6 +328,26 @@ def _bearer_token(header: str | None) -> str:
 
 
 # --- Rate limit -------------------------------------------------------------
+def client_bucket(request: Any, *, trust_forwarded_for: bool) -> str:
+    """Kimlik yokken basarisiz denemeleri sayan kovanin anahtari.
+
+    Ters proxy arkasinda `request.client.host` proxy'nin adresidir. Onde
+    guvenilir bir proxy oldugu YAPILANDIRMAYLA bildirilmisse
+    (`AGENT_TRUST_FORWARDED_FOR=true`) `X-Forwarded-For` zincirinin en
+    SAGDAKI adresi kullanilir: onu proxy ekler, soldakileri istemci yazar.
+    Soldakine guvenen bir sayac her istekte yeni bir kovaya dusurulerek
+    atlatilir veya baskasini kilitlemek icin kullanilir.
+
+    REST ve MCP kanallari ayni anahtari uretir; denemeler toplanir.
+    """
+    if trust_forwarded_for:
+        chain = ",".join(request.headers.getlist("x-forwarded-for")).split(",")
+        if chain[-1].strip():
+            return f"authfail:{chain[-1].strip()[:64]}"
+    client = request.client
+    return f"authfail:{client.host if client else 'unknown'}"
+
+
 class RateLimiter:
     """Actor bazli sabit pencereli rate limit (process-lokal).
 
@@ -375,6 +395,16 @@ class RateLimiter:
             self._buckets[key] = count + 1
             return True, self.limit - count - 1
 
+    def blocked(self, key: str) -> bool:
+        """Anahtar bu pencerede limite ulasti mi? Sayaci ARTIRMAZ.
+
+        Kaba kuvvet kilidi token dogrulanmadan once sorulur; mesru istekler
+        sayaci tuketmemelidir.
+        """
+        window = int(time.time() // 60)
+        with self._lock:
+            return window == self._window and self._buckets.get(key, 0) >= self.limit
+
     def retry_after(self) -> int:
         return 60 - int(time.time() % 60)
 
@@ -410,3 +440,32 @@ class SharedRateLimiter(RateLimiter):
                 (key, window),
             )
         return True, self.limit - hits - 1
+
+    def blocked(self, key: str) -> bool:
+        row = self._db.query_one(
+            "SELECT hits FROM rate_limit WHERE bucket_key = ? AND window_id = ?",
+            (key, int(time.time() // 60)),
+        )
+        return bool(row) and int(row["hits"]) >= self.limit
+
+    def record_failure(self, key: str, credential: str) -> bool:
+        """Basarisiz denemeyi sayar; kova dolduysa False doner.
+
+        Ayni hatali bilgi pencere basina BIR kez sayilir: tekrari saldirgana
+        yeni bir sey ogretmez, ama suresi dolmus tek bir sekme ayni adresteki
+        (NAT, proxy) herkesi kilitleyebilirdi.
+        """
+        seen = f"{key}#{hashlib.sha256(credential.encode()).hexdigest()[:16]}"
+        window = int(time.time() // 60)
+        if self._db.query_one(
+            "SELECT 1 FROM rate_limit WHERE bucket_key = ? AND window_id = ?", (seen, window)
+        ):
+            return not self.blocked(key)
+        allowed, _ = self.check(key)
+        if allowed:
+            with self._db.write() as conn:
+                conn.execute(
+                    "INSERT OR IGNORE INTO rate_limit (bucket_key, window_id, hits) VALUES (?,?,1)",
+                    (seen, window),
+                )
+        return allowed

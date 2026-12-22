@@ -608,3 +608,17 @@ def test_health_audit_verification_is_bounded(client):
     body = client.get("/health", headers=auth("viewer")).json()
     assert "scope" in body["audit_head"]
     assert "son" in body["audit_head"]["scope"]
+
+
+def test_repeated_stale_token_counts_as_one_failure(tmp_path):
+    """Suresi dolmus tek sekme ayni adresteki herkesi kilitlememeli."""
+    from robotics_agent.channels.auth import SharedRateLimiter
+    from robotics_agent.core import get_state_db
+
+    limiter = SharedRateLimiter(5, get_state_db(tmp_path / "limit.sqlite3"))
+    assert all(limiter.record_failure("ip", "Bearer bayat") for _ in range(20))
+    assert not limiter.blocked("ip")
+    for i in range(4):
+        assert limiter.record_failure("ip", f"Bearer tahmin-{i}")
+    assert limiter.blocked("ip")
+    assert not limiter.record_failure("ip", "Bearer tahmin-son")

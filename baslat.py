@@ -397,7 +397,11 @@ def org_kapsami() -> dict[str, list[str]]:
 
 
 def org_kapsamini_tazele() -> None:
-    """Mevcut `principals.json`in organizasyon kapsamini aktif profile uydurur.
+    """`baslat.py`nin urettigi demo kimliklerinin kapsamini aktif profile uydurur.
+
+    Elle eklenen kayitlar DEGISMEZ: hepsini ezmek, operatorun daralttigi bir
+    kullanicinin yetki alanini sessizce genisletirdi. Demo kaydi, hem subject'i
+    `KIMLIKLER`de olan hem token ozeti `.env.local` token'ina uyan kayittir.
 
     Token'lara DOKUNMAZ: yalniz `company_codes`/`plants`/`purchasing_orgs`
     alanlari guncellenir. Boylece `.env` profili degistiginde (ornegin mock
@@ -414,9 +418,17 @@ def org_kapsamini_tazele() -> None:
     if not isinstance(kayitlar, list):
         return
     kapsam = org_kapsami()
+    tokenlar = yerel_env_oku()
+    demo = {
+        (subject, hashlib.sha256(tokenlar[ad].encode("utf-8")).hexdigest())
+        for anahtar, subject, *_ in KIMLIKLER
+        if (ad := f"CERTAOPS_TOKEN_{anahtar}") in tokenlar
+    }
     degisti = False
     for kayit in kayitlar:
         if not isinstance(kayit, dict):
+            continue
+        if (kayit.get("subject"), kayit.get("token_sha256")) not in demo:
             continue
         for alan, deger in kapsam.items():
             if kayit.get(alan) != deger:
@@ -812,7 +824,8 @@ def servisi_calistir(py: Path, port: int, env: dict[str, str]) -> int:
     """
     komut = [str(py), "-m", "uvicorn", "certaops.api:app",
              "--host", "127.0.0.1", "--port", str(port),
-             "--app-dir", str(PROJE / "src")]
+             # X-Forwarded-For yorumu uygulamaya aittir (bkz. run_api.py).
+             "--no-proxy-headers", "--app-dir", str(PROJE / "src")]
     surec = subprocess.Popen(komut, cwd=str(PROJE), env=env)
     try:
         return surec.wait()

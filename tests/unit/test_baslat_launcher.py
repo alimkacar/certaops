@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import builtins
+import hashlib
+import json
 import sys
 
 import pytest
@@ -144,3 +146,34 @@ def test_ozet_yalniz_secilen_rolun_tokenini_gosterir(capsys):
     assert "tok-satinalmaci" in cikti
     assert "tok-denetci" not in cikti
     assert "tok-onaylayici" not in cikti
+
+
+def test_kapsam_tazeleme_elle_eklenen_kayitlara_dokunmaz(monkeypatch, tmp_path):
+    """Profil degisince yalniz baslat'in urettigi demo kimlikleri guncellenir."""
+    token = "cop_demo_token"
+    yerel = tmp_path / ".env.local"
+    yerel.write_text(f"CERTAOPS_TOKEN_DENETCI={token}\n", encoding="utf-8")
+    dar = {"company_codes": ["2000"], "plants": ["9999"], "purchasing_orgs": []}
+    demo = {
+        "subject": "denetci@local",
+        "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+        **dar,
+    }
+    elle = {"subject": "kisitli@firma.test", "token_sha256": "a" * 64, **dar}
+    # Demo subject'i kopyalayan ama kendi token'i olan kayit da elle eklenmistir.
+    kopya = {"subject": "denetci@local", "token_sha256": "b" * 64, **dar}
+    principals = tmp_path / "principals.json"
+    principals.write_text(json.dumps({"principals": [demo, elle, kopya]}), encoding="utf-8")
+
+    monkeypatch.setattr(baslat, "PRINCIPALS", principals)
+    monkeypatch.setattr(baslat, "YEREL_ENV", yerel)
+    monkeypatch.setattr(baslat, "env_dosyasindan_oku", lambda _ad: "")
+    for ad in ("SAP_COMPANY_CODE", "SAP_PLANT", "SAP_PURCH_ORG"):
+        monkeypatch.delenv(ad, raising=False)
+
+    baslat.org_kapsamini_tazele()
+
+    sonuc = json.loads(principals.read_text(encoding="utf-8"))["principals"]
+    assert sonuc[0]["plants"] == ["1010", "1020", "1030"]
+    assert sonuc[1] == elle
+    assert sonuc[2] == kopya

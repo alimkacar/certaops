@@ -29,6 +29,10 @@ if __name__ == "__main__":
         host=os.getenv("API_HOST", "127.0.0.1"),
         port=int(os.getenv("API_PORT", "8000")),
         reload=os.getenv("API_RELOAD", "false").lower() == "true",
+        # uvicorn'un varsayilani loopback'ten gelen X-Forwarded-For ile istemci
+        # adresini degistirir; kaba kuvvet kovasi boylece atlatilirdi. Basligi
+        # yalniz uygulama yorumlar (AGENT_TRUST_FORWARDED_FOR).
+        proxy_headers=False,
         # Coklu worker kalici oturum/onay/idempotency deposuyla guvenlidir.
         workers=int(os.getenv("API_WORKERS", "1")),
     )
