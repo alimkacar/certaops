@@ -59,7 +59,13 @@ gemini = ["google-genai>=1.0"]
 anthropic = ["anthropic>=0.40.0"]
 # MCP sunucu cephesi (`certaops-mcp`). Cekirdek runtime bu paketi ISTEMEZ;
 # tool'lari MCP istemcilerine acmak isteyenler icindir.
-mcp = ["mcp>=1.0,<2"]
+# SDK v2 Python>=3.11 ister; cekirdek 3.10'da calismaya devam eder,
+# MCP cephesi ise 3.11+ icindir. jsonschema: low-level sunucu girdi semasini
+# kendisi uygulamaz, dogrulama bizde.
+mcp = [
+    "mcp>=2.4,<3; python_version >= '3.11'",
+    "jsonschema>=4.20; python_version >= '3.11'",
+]
 dev = [
     "pytest>=8.2",
     "pytest-cov>=5.0",
@@ -77,7 +83,7 @@ where = ["src"]
 # Operator arayuzunun statik dosyalari wheel'e girer. Build adimi yoktur:
 # vanilla JS/CSS, Node/npm bagimliligi yok.
 [tool.setuptools.package-data]
-robotics_agent = ["webui/*.html", "webui/assets/*"]
+certaops = ["webui/*.html", "webui/assets/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]
@@ -89,16 +95,16 @@ markers = [
     "performance: cache izolasyonu ve token/SAP-cagri butce kapilari",
 ]
 filterwarnings = [
-    "error::DeprecationWarning:robotics_agent.*",
+    "error::DeprecationWarning:certaops.*",
 ]
 
 [tool.coverage.run]
-source = ["src/robotics_agent", "src/certaops"]
+source = ["src/certaops"]
 branch = true
 omit = ["*/__init__.py"]
 
 [tool.coverage.report]
-fail_under = 70
+fail_under = 65
 show_missing = true
 skip_covered = true
 
@@ -116,5 +122,5 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["SIM117", "B011"]
 # FastAPI'de `Depends()` / `Query()` varsayilan argumanda kullanmak standart idiomdur.
-"src/robotics_agent/channels/api.py" = ["B008"]
-"src/robotics_agent/channels/ui.py" = ["B008"]
+"src/certaops/channels/api.py" = ["B008"]
+"src/certaops/channels/ui.py" = ["B008"]

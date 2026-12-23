@@ -1,12 +1,12 @@
 # ECC 6.0 EHP8 - ABAP Gereksinim Dokumani
 
 > **Bu dosya elle duzenlenmez.** `python scripts/gen_ecc_abap_doc.py` ile
-> `src/robotics_agent/adapters/ecc/capabilities.py` manifestinden uretilir.
+> `src/certaops/adapters/ecc/capabilities.py` manifestinden uretilir.
 > Alan listesi degisecekse once manifest degisir.
 
 ## Ozet
 
-Python tarafi (`src/robotics_agent/sap/ecc.py`) **hazirdir ve bu sozlesmeyi
+Python tarafi (`src/certaops/sap/ecc.py`) **hazirdir ve bu sozlesmeyi
 bekler**. ABAP ekibinin isi, asagidaki entity set'leri listelenen alanlarla
 donduren Z-Gateway servislerini uygulamaktir. Servisler devreye alindikca
 `sap_discover_capabilities` ilgili tool'u yesile cevirir; hicbir Python
@@ -651,7 +651,7 @@ Bir servis "bitti" sayilmadan once:
 1. `sap_discover_capabilities` (probe=true) ilgili alias icin
    `contract_ok: true` dondurmeli - yani `$metadata` beklenen entity set ve
    alanlarin tamamini icermeli.
-2. `$metadata` belgesi `tests/contract/fixtures/` altina kaydedilmeli; kontrat
+2. `$metadata` belgesi `tests/unit/fixtures/` altina kaydedilmeli; kontrat
    testi CI'da ag olmadan kosar.
 3. Performans butcesi: her tool'un bildirdigi `max_sap_calls` asilmamali.
    Ozellikle `PurchaseOrderItemSet` icin `DeliveredQuantity` / `InvoicedQuantity`

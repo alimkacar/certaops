@@ -48,11 +48,13 @@ the SAP API Business Hub sandbox with both write locks enabled.
 ```mermaid
 flowchart LR
     U[Operator / API client] --> A[Authenticated HTTP API]
-    U2[MCP client] --> M[MCP stdio server]
+    U2[MCP client] --> M[MCP server: stdio / HTTP]
+    A -. optional .-> I[Investigation: planner, specialists, verifier]
     A --> R[Pack router]
     R --> L[Model runtime]
     L -. proposes .-> T[Bounded tool registry]
     M --> T
+    I --> T
     T --> P[RBAC / ABAC / risk / approval]
     P --> S[SAP adapter]
     S --> O[OData V4 / V2]
@@ -61,12 +63,12 @@ flowchart LR
     D --> E[Audit / evidence / telemetry]
 ```
 
-One user turn is one model loop: the channel resolves the caller into an `ActorContext`, a
+One `/chat` turn is one model loop: the channel resolves the caller into an `ActorContext`, a
 rule-based router chooses which tool packs the model may see, the model proposes calls, and
 every call passes the policy gate, the SAP adapter, DLP, and the audit ledger in that order.
 
-The public package is `certaops`. The internal runtime lives in `robotics_agent`, the original
-namespace, which is kept so that existing imports keep working.
+All code lives in one package, `src/certaops`; the layout is described under
+[Repository layout](#repository-layout).
 
 ## What we built and why
 
@@ -89,9 +91,10 @@ namespace, which is kept so that existing imports keep working.
 | HTTP core | Host allowlist against SSRF, CSRF fetch with one refresh, retries only where safe and respecting `Retry-After`, and a circuit breaker so an SAP outage fails fast instead of filling the thread pool. |
 | Bounded read concurrency | Measured: a sandbox OData call takes about 150–360 ms while the Python side spends 1–31 ms, and `sap_material_360` makes six independent reads. Running them together cuts turn time by about 60%. |
 | S/4HANA simulator | The whole flow, including MRP supply and demand, runs without SAP access. It implements the same backend ports, so the tool layer cannot tell the difference. |
-| Same-origin operator console | Vanilla HTML, CSS, and JavaScript served from the API origin under a strict CSP. No CORS, no token sent to another origin, no CDN, and no Node build step. |
+| Same-origin operator console | Vanilla HTML, CSS, and JavaScript served from the API origin under a strict CSP. No CORS, no token sent to another origin, no CDN, and no Node build step. Answers are shown next to the SAP records they were read from, in Turkish and English, with task names instead of tool codes. The bundled font is Atkinson Hyperlegible Next (OFL). |
 | Runtime settings allowlist | The console can change only listed settings, within bounds, and consequential changes need a second person. Authentication, SAP credentials, and the egress allowlist are deployment decisions and cannot be changed from a browser. |
-| Optional MCP server | For Claude Desktop, VS Code, or Cursor. Every call still goes through `execute_tool`, so authorization, risk, approval, idempotency, DLP, and audit apply. |
+| Optional MCP server | For Claude Desktop, VS Code, or Cursor, over stdio or authenticated Streamable HTTP. Tools, resources, and prompts are filtered by the caller's permissions, and every call still goes through `execute_tool`, so authorization, risk, approval, idempotency, DLP, and audit apply. |
+| Optional multi-agent investigation | For questions that span SAP domains. A planner that never sees SAP data splits the question, read-only specialists with reduced permissions run in parallel, a synthesizer with no tools writes the answer, and deterministic code checks the document numbers, dates, and amounts in it against the tool results. |
 | Eval gate in CI | Separate from unit tests, it measures the behaviour of the system including the model. Security categories must pass at 100%. |
 
 ### SAP ECC 6.0 EHP8 path
@@ -107,7 +110,7 @@ ABAP objects are listed in [docs/ECC_ABAP_REQUIREMENTS.md](docs/ECC_ABAP_REQUIRE
 
 | Alternative | Why not | Used instead |
 |---|---|---|
-| One agent per SAP domain with handoffs | A multi-domain question cost one model turn per domain, results were merged outside the model, and the handoff envelope was an extra security surface. | Single runtime; domains are data. The old classes remain only as a compatibility facade. |
+| One agent per SAP domain with handoffs | A multi-domain question cost one model turn per domain, results were merged outside the model, and the handoff envelope was an extra security surface. | Single runtime by default; domains are data. The multi-agent path is opt-in, runs only for multi-domain questions, and passes structured findings to a tool-less synthesizer instead of handing control between agents. |
 | An agent framework (LangChain, LangGraph, and similar) | The policy gate, DLP, and budgets had to sit in one code path that we control. | Our own loop in `certaops/runtime/agent.py`. |
 | Showing every tool schema on every turn | Token cost and attack surface. | Bootstrap pack plus routed, authorized domain packs within a 3,000-token schema budget per agent. |
 | Model-based intent routing | Spends tokens and is not deterministic. | Rule-based router. |
@@ -172,7 +175,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e ".[dev]"
 
-python demo.py
+python scripts/demo.py
 python scripts/verify.py
 pytest -q
 ```
@@ -182,9 +185,9 @@ On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1
 Explore the deterministic tool layer without a model:
 
 ```bash
-python demo.py --list
-python demo.py --tokens
-python demo.py --tool sap_material_360 --args '{"material_id":"SFT-SCN-270"}'
+python scripts/demo.py --list
+python scripts/demo.py --tokens
+python scripts/demo.py --tool sap_material_360 --args '{"material_id":"SFT-SCN-270"}'
 ```
 
 ## Configure a model provider
@@ -233,6 +236,10 @@ explicit provider and validates that provider's credential.
 
 ## Start the operator console
 
+![CertaOps console: questions grouped by purchasing, planning and finance](assets/console-en.png)
+
+*Simulation mode with sample data.*
+
 On macOS, double-click `baslat.command` or run it in Terminal. The menu asks for the data source
 and role, then opens the console in the browser.
 
@@ -256,7 +263,7 @@ clipboard, and binds the service to `127.0.0.1`.
 On any platform:
 
 ```bash
-python run_api.py
+python scripts/run_api.py
 ```
 
 Then open `http://127.0.0.1:8000/ui`. API documentation is at `http://127.0.0.1:8000/docs`.
@@ -316,6 +323,7 @@ Retention periods and data classes are documented in [docs/DATA_HANDLING.md](doc
 |---|---|
 | `GET /health` | Runtime, model, SAP backend, retention, and safety posture |
 | `POST /chat` | One governed conversational turn |
+| `POST /investigate` | Read-only multi-domain investigation; returns 404 unless enabled |
 | `GET /tools` | Actor-visible tool and risk contracts |
 | `GET /agents` | Domain/profile catalog |
 | `GET /telemetry` | Token, cache, policy, privacy, and SAP-call metrics |
@@ -328,10 +336,13 @@ Retention periods and data classes are documented in [docs/DATA_HANDLING.md](doc
 
 ## MCP server
 
+The MCP extra needs Python 3.11 or newer (official SDK v2); the rest of CertaOps still runs on 3.10.
+
 ```bash
 python -m pip install -e ".[mcp]"
 certaops-mcp --list
-certaops-mcp
+certaops-mcp                                            # stdio
+certaops-mcp --transport http --host 127.0.0.1 --port 8765
 ```
 
 ```json
@@ -351,9 +362,29 @@ certaops-mcp
 }
 ```
 
-The stdio server acts as one process-scoped user and has no per-request authentication. Use the
-HTTP API for multi-user deployments, and inject SAP credentials from the environment or a secret
-store rather than committed configuration.
+The stdio server acts as one process-scoped user and has no per-request authentication. For
+several users, run the HTTP transport: each request resolves its own actor from a static or OIDC
+bearer token, write tools are always closed, and Host/Origin checks and rate limits apply. The
+server refuses to start over HTTP without authentication unless you explicitly allow it on
+loopback. Inject SAP credentials from the environment or a secret store rather than committed
+configuration. Setup and threat model: [docs/MCP.md](docs/MCP.md) (Turkish).
+
+## Multi-agent investigation
+
+Off by default. Set `AGENT_MULTI_AGENT_ENABLED=true`, then use `POST /investigate` or
+`/investigate <question>` in the CLI.
+
+| Step | Boundary |
+|---|---|
+| Planner | Sees the DLP-filtered question and the domain list, never SAP data. Code validates the plan and falls back to rules if it is invalid. |
+| Specialists | One isolated runtime per domain, in parallel, with the caller's permissions cut down to reads. |
+| Synthesizer | Has no tools. Findings reach it marked as untrusted data. |
+| Verifier | Plain code, no model. Unsupported values trigger one repair, then are marked in the answer and flagged for review. |
+
+If only one domain matches, a single runtime answers instead. Token, time, and iteration budgets
+cover the whole investigation. The verifier checks that a value exists in the tool results, not
+that the sentence around it is right. Design and known limits:
+[docs/MULTI_AGENT.md](docs/MULTI_AGENT.md) (Turkish).
 
 ## Tool catalog
 
@@ -377,7 +408,7 @@ Document relationships are never inferred. Each edge carries an SAP reference fi
 
 | Check | What it covers |
 |---|---|
-| CI test suite | Unit, policy, security, privacy, concurrency, contract, and end-to-end tests on Python 3.10 and 3.13 |
+| CI test suite | About 260 focused tests: authorization, approvals, duplicate-write protection, data protection, concurrency, multi-agent, OData mapping, and end-to-end flow, on Python 3.10 and 3.13 |
 | Eval gate | Model-inclusive behaviour; security categories must pass at 100% |
 | Performance gate | Schema token budget per agent, result budgets, SAP-call budgets (no N+1), read-only p95, and cross-tenant cache isolation |
 | Supply chain | `pip-audit`, an SBOM, and Gitleaks across the full history |
@@ -394,6 +425,28 @@ controlled quality-tenant pilots. It is not a certified SAP product or a product
 offering. Production use still needs organization-specific threat modeling, managed identity and
 secrets, external highly available state, immutable audit export, monitoring, backup, and
 incident-response procedures.
+
+## Repository layout
+
+```text
+src/certaops/
+  runtime/        the single model loop and its domain profiles
+  multiagent/     optional planner, specialists, and verifier
+  mcp_*.py        MCP server over stdio and Streamable HTTP
+  providers/      Gemini and Anthropic adapters
+  core/           policy, approvals, idempotency, audit, sessions
+  tools/          SAP tools and the tool registry
+  sap/, adapters/ simulator, S/4HANA, ECC, and HTTP clients
+  privacy/, risk/ data classification, DLP, and risk scoring
+  channels/       REST API, CLI, and console endpoints
+  webui/          operator console (HTML, CSS, JavaScript)
+tests/            unit, security, multiagent, integration, eval
+scripts/          launcher, demo, acceptance checks, SAP diagnostics
+docs/             MCP, multi-agent, data handling, ECC requirements
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow and [SECURITY.md](SECURITY.md)
+for reporting vulnerabilities.
 
 ## Repository hygiene
 

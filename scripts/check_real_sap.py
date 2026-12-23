@@ -60,9 +60,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="Herhangi bir servis uyumsuzsa 1 ile cik (CI kapisi).")
     args = parser.parse_args(argv)
 
-    from robotics_agent.adapters.sap import CAPABILITY_MANIFEST
-    from robotics_agent.config import Settings
-    from robotics_agent.sap import build_backend
+    from certaops.adapters.sap import CAPABILITY_MANIFEST
+    from certaops.config import Settings
+    from certaops.sap import build_backend
 
     settings = Settings()
     if settings.sap.backend == "mock":
@@ -141,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
               f"({len(results)} servis)")
         if partial or missing:
             print(f"\n{DIM}Sonraki adim: eksik alanlari "
-                  f"src/robotics_agent/adapters/sap/capabilities.py icindeki "
+                  f"src/certaops/adapters/sap/capabilities.py icindeki "
                   f"manifest ile karsilastirin. Alan adi farkliysa manifest ve "
                   f"mapping guncellenmelidir; servis hic yoksa SICF'te aktive "
                   f"edilmeli veya fallback kullanilmalidir.{RESET}")

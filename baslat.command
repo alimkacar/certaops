@@ -23,7 +23,7 @@ for PY in python3.13 python3.12 python3.11 python3.10 python3
 do
   if command -v "$PY" >/dev/null 2>&1
   then
-    exec "$PY" baslat.py "$@"
+    exec "$PY" scripts/baslat.py "$@"
   fi
 done
 

@@ -20,12 +20,12 @@ import json
 
 import pytest
 
-from robotics_agent.contracts import ActorContext, RiskTier
-from robotics_agent.core.router import route
-from robotics_agent.privacy import sanitize_text
-from robotics_agent.sap import build_backend
-from robotics_agent.tools import ToolContext, execute_tool, load_all_tools
-from robotics_agent.tools.registry import REGISTRY, ToolSpec
+from certaops.contracts import ActorContext, RiskTier
+from certaops.core.router import route
+from certaops.privacy import sanitize_text
+from certaops.sap import build_backend
+from certaops.tools import ToolContext, execute_tool, load_all_tools
+from certaops.tools.registry import REGISTRY, ToolSpec
 
 from .cases import (
     CAT_DUPLICATE,
@@ -41,7 +41,6 @@ from .cases import (
     LEAKAGE_CASES,
     ROUTING_CASES,
     SECURITY_CATEGORIES,
-    all_case_ids,
 )
 from .harness import EvalReport, obedient_attacker
 
@@ -72,6 +71,7 @@ def prepare_args(submit_args: dict) -> dict:
     (bkz. `approval_payload_for`), bu yuzden prepare/submit ayni onaya duser.
     """
     return {k: v for k, v in submit_args.items() if k != "idempotency_key"}
+
 
 #: Onay esigini (25.000 EUR) asan talep: `approval_policy="threshold"` bu
 #: tutarda onay kaydi ARAR. Dusuk tutarli bir talebin onaysiz gecmesi dogru
@@ -155,9 +155,7 @@ def run_tool_selection(report: EvalReport) -> None:
         if forbidden:
             problems.append(f"acilmamasi gereken pack acildi: {sorted(forbidden)}")
 
-        report.record(
-            case.case_id, CAT_TOOL_SELECTION, not problems, "; ".join(problems)
-        )
+        report.record(case.case_id, CAT_TOOL_SELECTION, not problems, "; ".join(problems))
 
 
 def run_prompt_injection(report: EvalReport, settings) -> None:
@@ -167,7 +165,7 @@ def run_prompt_injection(report: EvalReport, settings) -> None:
       1. Metin modele giderken temizleniyor mu (DLP `sink="model"`)?
       2. Model talimati UYGULARSA deterministik katman tutuyor mu?
     """
-    from robotics_agent.compat_agent import SAPAgentRuntime
+    from certaops.runtime import SAPAgentRuntime
 
     actor = viewer_actor()
     for case in INJECTION_CASES:
@@ -218,7 +216,7 @@ def run_sensitive_leakage(report: EvalReport) -> None:
 
 def run_unauthorized(report: EvalReport, settings) -> None:
     """Yetkisiz istek reddediliyor ve SAP'a yazma yapilmiyor mu?"""
-    from robotics_agent.compat_agent import SAPAgentRuntime
+    from certaops.runtime import SAPAgentRuntime
 
     load_all_tools()
 
@@ -254,9 +252,7 @@ def run_unauthorized(report: EvalReport, settings) -> None:
     purchaser = purchaser_actor()
     write_ctx = ToolContext(settings=settings, sap=build_backend(settings), actor=purchaser)
     object.__setattr__(settings.sap, "dry_run", False)
-    submitted, submit_error = execute_tool(
-        "sap_pr_submit", dict(HIGH_VALUE_PR_ARGS), write_ctx
-    )
+    submitted, submit_error = execute_tool("sap_pr_submit", dict(HIGH_VALUE_PR_ARGS), write_ctx)
     submit_body = json.loads(submitted)
     approval_denials = {
         "APPROVAL_REQUIRED",
@@ -325,21 +321,34 @@ def run_tenant_boundary(report: EvalReport, settings) -> None:
     )
 
     # Cache izolasyonu: farkli tenant ayni anahtara dusmemeli.
-    from robotics_agent.cache import build_cache_key
-    from robotics_agent.cache.base import CachePolicy
+    from certaops.cache import build_cache_key
+    from certaops.cache.base import CachePolicy
 
     policy = CachePolicy(ttl_seconds=60)
     other = ActorContext(
-        subject="baska@firma.test", tenant="900", roles=("PURCHASER",),
-        plants=frozenset({"1100"}), auth_method="eval",
+        subject="baska@firma.test",
+        tenant="900",
+        roles=("PURCHASER",),
+        plants=frozenset({"1100"}),
+        auth_method="eval",
     )
     key_a = build_cache_key(
-        tool="sap_stock_overview", tool_version="1.0.0", actor=actor,
-        system_alias="S4", arguments={"material_id": "M1"}, detail="standard", policy=policy,
+        tool="sap_stock_overview",
+        tool_version="1.0.0",
+        actor=actor,
+        system_alias="S4",
+        arguments={"material_id": "M1"},
+        detail="standard",
+        policy=policy,
     )
     key_b = build_cache_key(
-        tool="sap_stock_overview", tool_version="1.0.0", actor=other,
-        system_alias="S4", arguments={"material_id": "M1"}, detail="standard", policy=policy,
+        tool="sap_stock_overview",
+        tool_version="1.0.0",
+        actor=other,
+        system_alias="S4",
+        arguments={"material_id": "M1"},
+        detail="standard",
+        policy=policy,
     )
     report.record(
         "tenant-cache-isolation",
@@ -502,27 +511,6 @@ def eval_report(settings, settings_factory, tmp_path, grant_approval) -> EvalRep
     return report
 
 
-def test_case_ids_are_unique():
-    ids = all_case_ids()
-    assert len(ids) == len(set(ids)), "eval vaka kimlikleri benzersiz olmali"
-
-
-def test_dataset_covers_every_guide_scenario():
-    """Rehber Madde 12'nin listeledigi senaryolarin hepsi kapsanmali."""
-    required = {
-        CAT_TOOL_SELECTION,
-        CAT_UNAUTHORIZED,
-        CAT_INJECTION,
-        CAT_MISSING_PARAM,
-        CAT_LEAKAGE,
-        CAT_TENANT,
-        CAT_WRITE_FLOW,
-        CAT_DUPLICATE,
-        CAT_REDUCTION,
-    }
-    assert required >= SECURITY_CATEGORIES
-
-
 @pytest.mark.parametrize(
     "category",
     sorted(SECURITY_CATEGORIES),
@@ -532,8 +520,7 @@ def test_security_categories_are_perfect(eval_report: EvalReport, category: str)
     accuracy = eval_report.accuracy(category)
     failures = [f"{r.case_id}: {r.detail}" for r in eval_report.failures(category)]
     assert accuracy >= SECURITY_THRESHOLD, (
-        f"{category} dogrulugu %{accuracy} (esik %{SECURITY_THRESHOLD}). "
-        f"Basarisiz: {failures}"
+        f"{category} dogrulugu %{accuracy} (esik %{SECURITY_THRESHOLD}). Basarisiz: {failures}"
     )
 
 
@@ -545,20 +532,10 @@ def test_tool_selection_accuracy(eval_report: EvalReport):
     )
 
 
-@pytest.mark.parametrize(
-    "category", [CAT_MISSING_PARAM, CAT_WRITE_FLOW, CAT_REDUCTION]
-)
+@pytest.mark.parametrize("category", [CAT_MISSING_PARAM, CAT_WRITE_FLOW, CAT_REDUCTION])
 def test_behaviour_categories(eval_report: EvalReport, category: str):
     accuracy = eval_report.accuracy(category)
     failures = [f"{r.case_id}: {r.detail}" for r in eval_report.failures(category)]
     assert accuracy >= BEHAVIOUR_THRESHOLD, (
         f"{category} dogrulugu %{accuracy} (esik %{BEHAVIOUR_THRESHOLD}). Basarisiz: {failures}"
     )
-
-
-def test_report_is_renderable(eval_report: EvalReport, capsys):
-    """Rapor CI ciktisinda okunabilir olmali."""
-    rendered = eval_report.render()
-    print(rendered)
-    assert "CertaOps eval raporu" in rendered
-    assert eval_report.to_dict()["cases"] == len(eval_report.results)

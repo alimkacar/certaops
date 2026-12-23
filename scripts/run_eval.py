@@ -38,10 +38,10 @@ from eval.test_eval_suite import (  # noqa: E402
     run_write_flow,
 )
 
-from robotics_agent.adapters.bpa import ApprovalRequest, LocalApprovalGateway  # noqa: E402
-from robotics_agent.config import Settings  # noqa: E402
-from robotics_agent.contracts import ActorContext  # noqa: E402
-from robotics_agent.core import approval_payload_for  # noqa: E402
+from certaops.adapters.bpa import ApprovalRequest, LocalApprovalGateway  # noqa: E402
+from certaops.config import Settings  # noqa: E402
+from certaops.contracts import ActorContext  # noqa: E402
+from certaops.core import approval_payload_for  # noqa: E402
 
 
 def make_settings(tmp_path: Path) -> Settings:

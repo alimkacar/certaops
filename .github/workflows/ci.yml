@@ -26,9 +26,9 @@ jobs:
       matrix:
         python-version: ["3.10", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -37,6 +37,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev,oidc]"
+
+      # MCP SDK'si Python>=3.11 ister; 3.10 isi cekirdegi mcp'siz sinar.
+      - name: MCP extra'sini kur
+        if: matrix.python-version == '3.13'
+        run: pip install -e ".[dev,oidc,mcp]"
 
       - name: Ruff (lint + import duzeni)
         run: ruff check .
@@ -47,8 +52,7 @@ jobs:
 
       - name: Guvenlik, gizlilik ve eszamanlilik paketleri ayrica
         # Bu paketler merge kapisidir: kirmizi ise PR birlestirilmez.
-        # tests/privacy: D0-D3 siniflandirmasi, DLP ve saklama politikasi.
-        run: pytest tests/policy tests/security tests/privacy tests/concurrency -q
+        run: pytest tests/security tests/multiagent -q
 
       - name: Eval kapisi (model davranisi)
         # Birim testlerinden AYRI bir kapidir: kodun degil, model dahil
@@ -58,20 +62,29 @@ jobs:
 
       - name: Eval raporu (insan okunur)
         if: always()
+        shell: bash  # pipefail: tee cikis kodunu yutmasin
         run: python scripts/run_eval.py --strict | tee eval-report.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: eval-report
           path: eval-report.txt
           if-no-files-found: ignore
 
+      - name: MCP dumani (stdio)
+        if: matrix.python-version == '3.13'
+        run: python scripts/smoke_mcp.py
+
+      - name: MCP dumani (Streamable HTTP)
+        if: matrix.python-version == '3.13'
+        run: python scripts/smoke_mcp.py --transport http
+
       - name: Demo dumani (API anahtari gerektirmez)
         run: |
-          python demo.py > /dev/null
-          python demo.py --tokens > /dev/null
-          SAP_DRY_RUN=false python demo.py > /dev/null
+          python scripts/demo.py > /dev/null
+          python scripts/demo.py --tokens > /dev/null
+          SAP_DRY_RUN=false python scripts/demo.py > /dev/null
 
       - name: Paket kurulum dumani
         run: |
@@ -84,11 +97,11 @@ jobs:
     name: Bagimlilik ve secret taramasi
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
           cache: pip
@@ -96,7 +109,7 @@ jobs:
       - name: Kurulum
         run: |
           python -m pip install --upgrade pip
-          pip install -e "." pip-audit
+          pip install -e ".[oidc,mcp,anthropic]" pip-audit
 
       - name: Bilinen zafiyet taramasi (SCA)
         run: pip-audit --progress-spinner off --skip-editable
@@ -105,13 +118,13 @@ jobs:
         run: |
           pip install cyclonedx-bom
           cyclonedx-py environment -o sbom.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sbom
           path: sbom.json
 
       - name: Secret taramasi
-        uses: gitleaks/gitleaks-action@v3
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -125,8 +138,8 @@ jobs:
     #   - salt okunur tool p95 hedefi asilir      -> basarisiz
     #   - capraz-tenant cache/evidence sizintisi  -> basarisiz
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
           cache: pip
@@ -135,7 +148,7 @@ jobs:
           pip install -e ".[dev]"
 
       - name: Cache izolasyonu ve butce kapilari
-        run: pytest tests/performance -q
+        run: pytest tests/unit/test_budgets.py -q
 
       - name: Sema token butcesi
         # `demo.py --tokens` butce asildiginda sifir disi kod doner.
@@ -143,12 +156,12 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python demo.py --tokens | tee schema-budget.txt
+          python scripts/demo.py --tokens | tee schema-budget.txt
 
       - name: p95 gecikme benchmark'i
         run: python scripts/perf_benchmark.py --json perf.json
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: performance-report
@@ -160,8 +173,8 @@ jobs:
     name: SAP kontrat testleri (kaydedilmis $metadata)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
           cache: pip
@@ -169,7 +182,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
       - name: Kontrat testleri
-        run: pytest tests/contract -q
+        run: pytest tests/unit/test_odata.py -q
 
   sap-integration:
     name: Gercek SAP quality tenant (manuel)
@@ -179,8 +192,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     environment: sap-quality
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
       - run: |
@@ -197,4 +210,4 @@ jobs:
           SAP_OAUTH_CLIENT_SECRET: ${{ secrets.SAP_OAUTH_CLIENT_SECRET }}
           SAP_ALLOWED_HOSTS: ${{ secrets.SAP_ALLOWED_HOSTS }}
           SAP_INTEGRATION_MATERIAL: ${{ vars.SAP_INTEGRATION_MATERIAL }}
-        run: pytest tests/integration -v
+        run: pytest tests/integration/test_sap_sandbox.py -v

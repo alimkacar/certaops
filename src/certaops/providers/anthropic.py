@@ -46,7 +46,7 @@ def _classify(exc: Exception, provider: str = "anthropic") -> ModelProviderError
     status = getattr(exc, "status_code", None)
     text = str(exc)
     lowered = text.lower()
-    if isinstance(exc, TimeoutError) or "timeout" in lowered:
+    if isinstance(exc, TimeoutError) or "timeout" in lowered or "timed out" in lowered:
         return ModelTimeoutError(text, provider=provider, status=status)
     if status in (401, 403):
         return ModelAuthError(text, provider=provider, status=status)
@@ -154,6 +154,8 @@ class AnthropicProvider:
             "max_tokens": request.max_output_tokens,
             "system": system,
             "messages": self._messages(request),
+            # SDK'nin istek basina zaman asimi; her deneme icin ayri uygulanir.
+            "timeout": request.timeout_s,
         }
         tools = self._tools(request)
         if tools:

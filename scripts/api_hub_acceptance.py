@@ -70,8 +70,8 @@ def _find(value: Any, key: str) -> str:
 
 async def acceptance() -> int:
     try:
-        from mcp import ClientSession, StdioServerParameters
-        from mcp.client.stdio import stdio_client
+        import mcp_types  # noqa: F401 -- yalniz SDK v2'de vardir
+        from mcp import Client, StdioServerParameters
     except ImportError:
         print("MCP extra eksik: uv pip install --python .venv/bin/python '.[mcp]'", file=sys.stderr)
         return 2
@@ -156,11 +156,7 @@ async def acceptance() -> int:
 
     evidence_id = ""
     passed = 0
-    async with (
-        stdio_client(server) as (read_stream, write_stream),
-        ClientSession(read_stream, write_stream) as session,
-    ):
-        initialized = await session.initialize()
+    async with Client(server) as session:
         listed = await session.list_tools()
         names = {tool.name for tool in listed.tools}
         missing = EXPECTED_TOOLS - names
@@ -172,8 +168,8 @@ async def acceptance() -> int:
             )
             return 1
         print(
-            f"[OK] initialize/list | server={initialized.serverInfo.name} "
-            f"protocol={initialized.protocolVersion} tools={len(names)}"
+            f"[OK] initialize/list | server={session.server_info.name} "
+            f"protocol={session.protocol_version} tools={len(names)}"
         )
 
         for tool_name, arguments in cases:
@@ -181,7 +177,7 @@ async def acceptance() -> int:
             result = await session.call_tool(tool_name, arguments)
             elapsed_ms = round((time.perf_counter() - started) * 1000)
             payload = _payload(result)
-            if result.isError or payload.get("error"):
+            if result.is_error or payload.get("error"):
                 detail = payload.get("error") or payload.get("raw") or "MCP error"
                 print(f"[KALDI] {tool_name:<34} {elapsed_ms:>6} ms | {str(detail)[:180]}")
                 continue
@@ -196,7 +192,7 @@ async def acceptance() -> int:
             result = await session.call_tool("get_evidence", {"evidence_id": evidence_id})
             elapsed_ms = round((time.perf_counter() - started) * 1000)
             payload = _payload(result)
-            if result.isError or payload.get("error"):
+            if result.is_error or payload.get("error"):
                 print(f"[KALDI] get_evidence                       {elapsed_ms:>6} ms")
             else:
                 passed += 1
