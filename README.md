@@ -67,8 +67,8 @@ One `/chat` turn is one model loop: the channel resolves the caller into an `Act
 rule-based router chooses which tool packs the model may see, the model proposes calls, and
 every call passes the policy gate, the SAP adapter, DLP, and the audit ledger in that order.
 
-The public package is `certaops`. The internal runtime lives in `robotics_agent`, the original
-namespace, which is kept so that existing imports keep working.
+All code lives in one package, `src/certaops`; the layout is described under
+[Repository layout](#repository-layout).
 
 ## What we built and why
 
@@ -175,7 +175,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e ".[dev]"
 
-python demo.py
+python scripts/demo.py
 python scripts/verify.py
 pytest -q
 ```
@@ -185,9 +185,9 @@ On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1
 Explore the deterministic tool layer without a model:
 
 ```bash
-python demo.py --list
-python demo.py --tokens
-python demo.py --tool sap_material_360 --args '{"material_id":"SFT-SCN-270"}'
+python scripts/demo.py --list
+python scripts/demo.py --tokens
+python scripts/demo.py --tool sap_material_360 --args '{"material_id":"SFT-SCN-270"}'
 ```
 
 ## Configure a model provider
@@ -263,7 +263,7 @@ clipboard, and binds the service to `127.0.0.1`.
 On any platform:
 
 ```bash
-python run_api.py
+python scripts/run_api.py
 ```
 
 Then open `http://127.0.0.1:8000/ui`. API documentation is at `http://127.0.0.1:8000/docs`.
@@ -408,7 +408,7 @@ Document relationships are never inferred. Each edge carries an SAP reference fi
 
 | Check | What it covers |
 |---|---|
-| CI test suite | Unit, policy, security, privacy, concurrency, contract, and end-to-end tests on Python 3.10 and 3.13 |
+| CI test suite | About 260 focused tests: authorization, approvals, duplicate-write protection, data protection, concurrency, multi-agent, OData mapping, and end-to-end flow, on Python 3.10 and 3.13 |
 | Eval gate | Model-inclusive behaviour; security categories must pass at 100% |
 | Performance gate | Schema token budget per agent, result budgets, SAP-call budgets (no N+1), read-only p95, and cross-tenant cache isolation |
 | Supply chain | `pip-audit`, an SBOM, and Gitleaks across the full history |
@@ -425,6 +425,28 @@ controlled quality-tenant pilots. It is not a certified SAP product or a product
 offering. Production use still needs organization-specific threat modeling, managed identity and
 secrets, external highly available state, immutable audit export, monitoring, backup, and
 incident-response procedures.
+
+## Repository layout
+
+```text
+src/certaops/
+  runtime/        the single model loop and its domain profiles
+  multiagent/     optional planner, specialists, and verifier
+  mcp_*.py        MCP server over stdio and Streamable HTTP
+  providers/      Gemini and Anthropic adapters
+  core/           policy, approvals, idempotency, audit, sessions
+  tools/          SAP tools and the tool registry
+  sap/, adapters/ simulator, S/4HANA, ECC, and HTTP clients
+  privacy/, risk/ data classification, DLP, and risk scoring
+  channels/       REST API, CLI, and console endpoints
+  webui/          operator console (HTML, CSS, JavaScript)
+tests/            unit, security, multiagent, integration, eval
+scripts/          launcher, demo, acceptance checks, SAP diagnostics
+docs/             MCP, multi-agent, data handling, ECC requirements
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow and [SECURITY.md](SECURITY.md)
+for reporting vulnerabilities.
 
 ## Repository hygiene
 

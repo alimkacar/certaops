@@ -52,8 +52,7 @@ jobs:
 
       - name: Guvenlik, gizlilik ve eszamanlilik paketleri ayrica
         # Bu paketler merge kapisidir: kirmizi ise PR birlestirilmez.
-        # tests/privacy: D0-D3 siniflandirmasi, DLP ve saklama politikasi.
-        run: pytest tests/policy tests/security tests/privacy tests/concurrency -q
+        run: pytest tests/security tests/multiagent -q
 
       - name: Eval kapisi (model davranisi)
         # Birim testlerinden AYRI bir kapidir: kodun degil, model dahil
@@ -63,6 +62,7 @@ jobs:
 
       - name: Eval raporu (insan okunur)
         if: always()
+        shell: bash  # pipefail: tee cikis kodunu yutmasin
         run: python scripts/run_eval.py --strict | tee eval-report.txt
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -82,9 +82,9 @@ jobs:
 
       - name: Demo dumani (API anahtari gerektirmez)
         run: |
-          python demo.py > /dev/null
-          python demo.py --tokens > /dev/null
-          SAP_DRY_RUN=false python demo.py > /dev/null
+          python scripts/demo.py > /dev/null
+          python scripts/demo.py --tokens > /dev/null
+          SAP_DRY_RUN=false python scripts/demo.py > /dev/null
 
       - name: Paket kurulum dumani
         run: |
@@ -148,7 +148,7 @@ jobs:
           pip install -e ".[dev]"
 
       - name: Cache izolasyonu ve butce kapilari
-        run: pytest tests/performance -q
+        run: pytest tests/unit/test_budgets.py -q
 
       - name: Sema token butcesi
         # `demo.py --tokens` butce asildiginda sifir disi kod doner.
@@ -156,7 +156,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python demo.py --tokens | tee schema-budget.txt
+          python scripts/demo.py --tokens | tee schema-budget.txt
 
       - name: p95 gecikme benchmark'i
         run: python scripts/perf_benchmark.py --json perf.json
@@ -182,7 +182,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
       - name: Kontrat testleri
-        run: pytest tests/contract -q
+        run: pytest tests/unit/test_odata.py -q
 
   sap-integration:
     name: Gercek SAP quality tenant (manuel)
@@ -210,4 +210,4 @@ jobs:
           SAP_OAUTH_CLIENT_SECRET: ${{ secrets.SAP_OAUTH_CLIENT_SECRET }}
           SAP_ALLOWED_HOSTS: ${{ secrets.SAP_ALLOWED_HOSTS }}
           SAP_INTEGRATION_MATERIAL: ${{ vars.SAP_INTEGRATION_MATERIAL }}
-        run: pytest tests/integration -v
+        run: pytest tests/integration/test_sap_sandbox.py -v

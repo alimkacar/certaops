@@ -68,8 +68,7 @@ Bir `/chat` turu tek bir model döngüsüdür: kanal, çağıranı bir `ActorCon
 tabanlı yönlendirici modelin hangi araç paketlerini görebileceğini seçer; model çağrı önerir ve
 her çağrı sırasıyla politika kapısından, SAP adaptöründen, DLP'den ve denetim defterinden geçer.
 
-Genel paket `certaops`tır. İç çalışma ortamı, projenin ilk ad alanı olan `robotics_agent`
-altında durur; mevcut import'lar kırılmasın diye korunmuştur.
+Bütün kod tek pakette, `src/certaops` altında; yapısı [Repo yapısı](#repo-yapısı) bölümünde.
 
 ## Ne yaptık ve neden
 
@@ -177,7 +176,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e ".[dev]"
 
-python demo.py
+python scripts/demo.py
 python scripts/verify.py
 pytest -q
 ```
@@ -187,9 +186,9 @@ Windows PowerShell'de ortamı `.venv\Scripts\Activate.ps1` ile etkinleştirin.
 Deterministik araç katmanını modelsiz deneyin:
 
 ```bash
-python demo.py --list
-python demo.py --tokens
-python demo.py --tool sap_material_360 --args '{"material_id":"SFT-SCN-270"}'
+python scripts/demo.py --list
+python scripts/demo.py --tokens
+python scripts/demo.py --tool sap_material_360 --args '{"material_id":"SFT-SCN-270"}'
 ```
 
 ## Model sağlayıcısını yapılandırma
@@ -266,7 +265,7 @@ kopyalar ve servisi `127.0.0.1`e bağlar.
 Her platformda:
 
 ```bash
-python run_api.py
+python scripts/run_api.py
 ```
 
 Ardından `http://127.0.0.1:8000/ui` adresini açın. API belgeleri `http://127.0.0.1:8000/docs`
@@ -415,7 +414,7 @@ gibi bir SAP referans alanı taşır.
 
 | Kontrol | Neyi kapsar |
 |---|---|
-| CI test paketi | Python 3.10 ve 3.13 üzerinde birim, politika, güvenlik, gizlilik, eşzamanlılık, sözleşme ve uçtan uca testler |
+| CI test paketi | Yaklaşık 260 odaklı test: yetki, onay, mükerrer yazma koruması, veri koruma, eşzamanlılık, çok ajan, OData eşleme ve uçtan uca akış; Python 3.10 ve 3.13 |
 | Eval kapısı | Modeli de içeren davranış; güvenlik kategorilerinde eşik %100 |
 | Performans kapısı | Ajan başına şema token bütçesi, sonuç bütçeleri, SAP çağrısı bütçeleri (N+1 yok), salt okunur p95 ve tenant'lar arası önbellek izolasyonu |
 | Tedarik zinciri | `pip-audit`, SBOM ve tüm geçmiş üzerinde Gitleaks |
@@ -432,6 +431,27 @@ için bir alfa sürümüdür. Sertifikalı bir SAP ürünü veya üretim destek 
 kullanımı için hâlâ kuruma özgü tehdit modellemesi, yönetilen kimlik ve sırlar, dış ve yüksek
 erişilebilir durum deposu, değiştirilemez denetim aktarımı, izleme, yedekleme ve olay müdahale
 süreçleri gerekir.
+
+## Repo yapısı
+
+```text
+src/certaops/
+  runtime/        tek model döngüsü ve domain profilleri
+  multiagent/     isteğe bağlı planlayıcı, uzmanlar ve doğrulayıcı
+  mcp_*.py        stdio ve Streamable HTTP üzerinden MCP sunucusu
+  providers/      Gemini ve Anthropic adaptörleri
+  core/           politika, onay, idempotency, denetim, oturum
+  tools/          SAP araçları ve araç kaydı
+  sap/, adapters/ simülatör, S/4HANA, ECC ve HTTP istemcileri
+  privacy/, risk/ veri sınıflandırma, DLP ve risk skoru
+  channels/       REST API, CLI ve konsol uçları
+  webui/          operatör konsolu (HTML, CSS, JavaScript)
+tests/            unit, security, multiagent, integration, eval
+scripts/          başlatıcı, demo, kabul kontrolleri, SAP teşhisi
+docs/             MCP, çok ajan, veri işleme, ECC gereksinimleri
+```
+
+Geliştirme akışı [CONTRIBUTING.md](CONTRIBUTING.md), açık bildirimi [SECURITY.md](SECURITY.md) dosyasındadır.
 
 ## Depo hijyeni
 
