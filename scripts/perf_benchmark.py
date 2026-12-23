@@ -27,12 +27,12 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from robotics_agent.cache import reset_tool_cache  # noqa: E402
-from robotics_agent.config import get_settings  # noqa: E402
-from robotics_agent.contracts import ActorContext, estimate_tokens  # noqa: E402
-from robotics_agent.sap import build_backend  # noqa: E402
-from robotics_agent.tools import ToolContext, execute_tool, load_all_tools  # noqa: E402
-from robotics_agent.tools.registry import REGISTRY  # noqa: E402
+from certaops.cache import reset_tool_cache  # noqa: E402
+from certaops.config import get_settings  # noqa: E402
+from certaops.contracts import ActorContext, estimate_tokens  # noqa: E402
+from certaops.sap import build_backend  # noqa: E402
+from certaops.tools import ToolContext, execute_tool, load_all_tools  # noqa: E402
+from certaops.tools.registry import REGISTRY  # noqa: E402
 
 # Olculen senaryolar: her biri gercek bir kullanici sorusuna karsilik gelir.
 SCENARIOS: tuple[tuple[str, dict[str, Any]], ...] = (

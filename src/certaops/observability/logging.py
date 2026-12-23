@@ -214,7 +214,7 @@ def configure_logging(
     file_max_bytes: int = 5_242_880,
     file_backup_count: int = 3,
 ) -> logging.Logger:
-    """Kok logger'i yeniden yapilandirir ve `robotics_agent` logger'ini dondurur.
+    """Kok logger'i yeniden yapilandirir ve `certaops` logger'ini dondurur.
 
     Idempotent: tekrar cagrildiginda kendi handler'larini kaldirip yeniden
     kurar. Testler modulleri `importlib.reload` ile yeniden yukledigi icin bu
@@ -267,7 +267,7 @@ def configure_logging(
         for noisy in _NOISY:
             logging.getLogger(noisy).setLevel(max(logging.WARNING, resolved_level))
 
-    return logging.getLogger("robotics_agent")
+    return logging.getLogger("certaops")
 
 
 def get_log_buffer() -> RingBufferHandler | None:

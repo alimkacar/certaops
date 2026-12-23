@@ -122,7 +122,7 @@ PACKS: dict[str, DomainPack] = {
         # bu asamada gerekmez (numaralar zaten belirlenmis olur). Ana veri ayri
         # profile birakilir; bu, yazma profilinin sema butcesini
         # (`BUDGET_SCHEMA_TOKENS`, varsayilan 4.000) icinde tutar. Olculen deger
-        # `python demo.py --tokens` ciktisinda gorulur.
+        # `python scripts/demo.py --tokens` ciktisinda gorulur.
         includes=("procurement_read",),
         triggers=(
             "talep ac",

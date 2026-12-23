@@ -16,8 +16,8 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
-from robotics_agent.tools import load_all_tools
-from robotics_agent.tools.registry import REGISTRY
+from certaops.tools import load_all_tools
+from certaops.tools.registry import REGISTRY
 
 from .mcp_server import (
     SERVER_NAME,

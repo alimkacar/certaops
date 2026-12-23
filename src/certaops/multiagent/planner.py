@@ -10,10 +10,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from robotics_agent.config import Settings
-from robotics_agent.contracts import ActorContext
-from robotics_agent.core import PACKS, domains_for_packs, route
-from robotics_agent.tools import visible_tool_names
+from certaops.config import Settings
+from certaops.contracts import ActorContext
+from certaops.core import PACKS, domains_for_packs, route
+from certaops.tools import visible_tool_names
 
 from ..providers import FunctionDeclaration, ModelMessage, ModelProvider, ModelRequest
 from ..runtime.profiles import PACK_OWNER

@@ -95,7 +95,7 @@ _WITH_OBJECTS = _BASE_HANDOFF_FIELDS | {"business_objects"}
 # Tablo `core.agent_catalogue()` icindeki `handoff_targets` bildirimlerinin
 # tamamini kapsamak ZORUNDADIR. Kapsamayan bir cift fail-closed yedege duser ve
 # is nesnesi kimligini sessizce dusurur; bu, cok-ajanli akisi bozar ama hicbir
-# hata uretmez. `tests/policy/test_handoff_allowlist.py` bu butunlugu korur.
+# hata uretmez. `tests/security/test_policy.py` bu butunlugu korur.
 #
 # Not: cift boyutu su an ayrim yapmiyor (tum ciftler ayni alan kumesini
 # aliyor). Koruma **alan boyutundadir**: zarfa yeni bir alan eklendiginde,

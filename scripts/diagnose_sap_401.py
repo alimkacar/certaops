@@ -20,8 +20,8 @@ Okuma anahtari
   HTTP 200     -> o servis calisiyor.
 
 Kullanim:
-    python scripts/teshis_401.py            # .env'den okur
-    SAP_API_KEY=... python scripts/teshis_401.py
+    python scripts/diagnose_sap_401.py            # .env'den okur
+    SAP_API_KEY=... python scripts/diagnose_sap_401.py
 """
 
 from __future__ import annotations

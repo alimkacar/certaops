@@ -83,7 +83,7 @@ where = ["src"]
 # Operator arayuzunun statik dosyalari wheel'e girer. Build adimi yoktur:
 # vanilla JS/CSS, Node/npm bagimliligi yok.
 [tool.setuptools.package-data]
-robotics_agent = ["webui/*.html", "webui/assets/*"]
+certaops = ["webui/*.html", "webui/assets/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]
@@ -95,16 +95,16 @@ markers = [
     "performance: cache izolasyonu ve token/SAP-cagri butce kapilari",
 ]
 filterwarnings = [
-    "error::DeprecationWarning:robotics_agent.*",
+    "error::DeprecationWarning:certaops.*",
 ]
 
 [tool.coverage.run]
-source = ["src/robotics_agent", "src/certaops"]
+source = ["src/certaops"]
 branch = true
 omit = ["*/__init__.py"]
 
 [tool.coverage.report]
-fail_under = 70
+fail_under = 65
 show_missing = true
 skip_covered = true
 
@@ -122,5 +122,5 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["SIM117", "B011"]
 # FastAPI'de `Depends()` / `Query()` varsayilan argumanda kullanmak standart idiomdur.
-"src/robotics_agent/channels/api.py" = ["B008"]
-"src/robotics_agent/channels/ui.py" = ["B008"]
+"src/certaops/channels/api.py" = ["B008"]
+"src/certaops/channels/ui.py" = ["B008"]

@@ -57,9 +57,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from robotics_agent.config import Settings, get_settings
-from robotics_agent.contracts import ActorContext, ExecutionContext, estimate_tokens
-from robotics_agent.core import (
+from certaops.config import Settings, get_settings
+from certaops.contracts import ActorContext, ExecutionContext, estimate_tokens
+from certaops.core import (
     BOOTSTRAP_PACK,
     PACKS,
     RoutingDecision,
@@ -73,19 +73,19 @@ from robotics_agent.core import (
     should_model_route,
     summarize_intent,
 )
-from robotics_agent.observability import TelemetryCollector, log_context
-from robotics_agent.privacy import is_secret_field, sanitize_for_client, sanitize_text
-from robotics_agent.privacy.output import REDACTED as SECRET_REDACTED
-from robotics_agent.prompts import build_runtime_prompt, prompt_version
-from robotics_agent.sap import build_backend
-from robotics_agent.tools import (
+from certaops.observability import TelemetryCollector, log_context
+from certaops.privacy import is_secret_field, sanitize_for_client, sanitize_text
+from certaops.privacy.output import REDACTED as SECRET_REDACTED
+from certaops.prompts import build_runtime_prompt, prompt_version
+from certaops.sap import build_backend
+from certaops.tools import (
     ToolContext,
     execute_tool,
     load_all_tools,
     registry_summary,
     visible_tool_names,
 )
-from robotics_agent.tools.registry import REGISTRY
+from certaops.tools.registry import REGISTRY
 
 from ..providers import (
     FunctionCall,
@@ -1370,7 +1370,7 @@ class SAPAgentRuntime:
         }
 
     def budget_report(self) -> dict[str, Any]:
-        from robotics_agent.core import schema_token_report
+        from certaops.core import schema_token_report
 
         declarations = [d.to_dict() for d in self._declarations(self.visible_tools())]
         return {

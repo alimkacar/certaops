@@ -9,9 +9,9 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
 
-from robotics_agent.config import Settings
-from robotics_agent.contracts import ActorContext
-from robotics_agent.observability import TelemetryCollector
+from certaops.config import Settings
+from certaops.contracts import ActorContext
+from certaops.observability import TelemetryCollector
 
 from ..providers import ModelProvider
 from ..runtime.agent import AgentTurn, SAPAgentRuntime

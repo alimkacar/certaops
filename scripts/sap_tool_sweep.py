@@ -274,11 +274,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--strict", action="store_true", help="SAP HATA/COKTU varsa exit 1.")
     args = parser.parse_args(argv)
 
-    from robotics_agent.config import get_settings
-    from robotics_agent.contracts import ActorContext
-    from robotics_agent.sap import build_backend
-    from robotics_agent.tools import ToolContext, execute_tool, load_all_tools
-    from robotics_agent.tools.registry import REGISTRY
+    from certaops.config import get_settings
+    from certaops.contracts import ActorContext
+    from certaops.sap import build_backend
+    from certaops.tools import ToolContext, execute_tool, load_all_tools
+    from certaops.tools.registry import REGISTRY
 
     load_all_tools()
     settings = get_settings()
@@ -451,8 +451,8 @@ def _print_human(report: dict[str, Any], seeds: Seeds) -> None:
     fatal = [r for r in report["results"] if r["status"] in _FATAL]
     if fatal:
         print(f"\n{DIM}Sonraki adim: SAP HATA satirlari icin "
-              f"src/robotics_agent/adapters/sap/capabilities.py manifestini ve "
-              f"src/robotics_agent/sap/odata.py mapping'ini karsilastirin. "
+              f"src/certaops/adapters/sap/capabilities.py manifestini ve "
+              f"src/certaops/sap/odata.py mapping'ini karsilastirin. "
               f"BOS satirlar genellikle yanlis cekirdek degerdir, kod hatasi degil.{RESET}")
 
 

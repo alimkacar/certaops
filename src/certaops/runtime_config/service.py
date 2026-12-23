@@ -91,7 +91,7 @@ class ConfigService:
     # --- Okuma ------------------------------------------------------------
     def describe(self, actor: Any, lang: str = "tr") -> dict[str, Any]:
         """Arayuzun cizecegi tablo: her ayar, degeri, sinirlari, kilidi."""
-        from robotics_agent.contracts.actor import SCOPE_PLATFORM_CONFIG
+        from certaops.contracts.actor import SCOPE_PLATFORM_CONFIG
 
         yetkili = bool(actor is not None and actor.has_scope(SCOPE_PLATFORM_CONFIG))
         depo = read_overrides()
@@ -166,7 +166,7 @@ class ConfigService:
         "hangi ayar" sorusunu, mandal "bu deger bizi guvensiz hale getirir
         mi" sorusunu yanitlar.
         """
-        from robotics_agent.config import Settings
+        from certaops.config import Settings
 
         onceki_engeller = set(self._settings.production_blockers())
 
@@ -202,7 +202,7 @@ class ConfigService:
     # --- Yazma ------------------------------------------------------------
     def propose(self, key: str, raw: Any, *, actor: Any, reason: str = "") -> ChangeOutcome:
         """Bir ayar degisikligi onerir. Uc kapidan da gecerse uygular."""
-        from robotics_agent.contracts.actor import SCOPE_PLATFORM_CONFIG
+        from certaops.contracts.actor import SCOPE_PLATFORM_CONFIG
 
         if actor is None or not actor.has_scope(SCOPE_PLATFORM_CONFIG):
             self._log_refusal(key, "MISSING_SCOPE", actor)
@@ -263,7 +263,7 @@ class ConfigService:
 
     def approve(self, change_id: str, *, actor: Any) -> ChangeOutcome:
         """Bekleyen bir degisikligi ikinci kimlikle onaylar."""
-        from robotics_agent.contracts.actor import SCOPE_PLATFORM_CONFIG
+        from certaops.contracts.actor import SCOPE_PLATFORM_CONFIG
 
         if actor is None or not actor.has_scope(SCOPE_PLATFORM_CONFIG):
             raise ConfigRefused(
@@ -318,7 +318,7 @@ class ConfigService:
           - Oneriyi yapan kisi (kendi onerisini geri cekmek dogal haktir),
           - `platform.config` kapsamina sahip bir yonetici.
         """
-        from robotics_agent.contracts.actor import SCOPE_PLATFORM_CONFIG
+        from certaops.contracts.actor import SCOPE_PLATFORM_CONFIG
 
         with _YAZMA_KILIDI:
             bekleyen = self._pending()

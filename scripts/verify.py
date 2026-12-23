@@ -28,26 +28,26 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from robotics_agent.cache import reset_tool_cache  # noqa: E402
-from robotics_agent.config import get_settings  # noqa: E402
-from robotics_agent.contracts import ActorContext, RiskTier  # noqa: E402
-from robotics_agent.core.router import PACKS, domains_for_packs  # noqa: E402
-from robotics_agent.privacy import DataClass, DataPolicy  # noqa: E402
-from robotics_agent.risk import (  # noqa: E402
+from certaops.cache import reset_tool_cache  # noqa: E402
+from certaops.config import get_settings  # noqa: E402
+from certaops.contracts import ActorContext, RiskTier  # noqa: E402
+from certaops.core.router import PACKS, domains_for_packs  # noqa: E402
+from certaops.privacy import DataClass, DataPolicy  # noqa: E402
+from certaops.risk import (  # noqa: E402
     ImpactProfile,
     ImpactSignals,
     MutationKind,
     Reversibility,
     score_impact,
 )
-from robotics_agent.sap import build_backend  # noqa: E402
-from robotics_agent.tools import (  # noqa: E402
+from certaops.sap import build_backend  # noqa: E402
+from certaops.tools import (  # noqa: E402
     ToolContext,
     execute_tool,
     load_all_tools,
     visible_tool_names,
 )
-from robotics_agent.tools.registry import REGISTRY  # noqa: E402
+from certaops.tools.registry import REGISTRY  # noqa: E402
 
 GREEN, RED, DIM, BOLD, RESET = "\033[32m", "\033[31m", "\033[2m", "\033[1m", "\033[0m"
 
@@ -214,7 +214,7 @@ def verify_privacy() -> None:
 
 
     # D3 hicbir hedefe ham gitmiyor.
-    from robotics_agent.privacy import DLPEngine, FieldAccessPolicy, get_pseudonymizer
+    from certaops.privacy import DLPEngine, FieldAccessPolicy, get_pseudonymizer
 
     engine = DLPEngine(field_policy=FieldAccessPolicy(), pseudonymizer=get_pseudonymizer())
     iban = "DE89370400440532013000"
@@ -256,7 +256,7 @@ def verify_risk() -> None:
         financial_fields=("total_value",), external_commitment=True,
     )
     # 1. Statik taban dusurulemez.
-    from robotics_agent.risk import READ_ONLY
+    from certaops.risk import READ_ONLY
 
     floored = score_impact(READ_ONLY, ImpactSignals(), declared_tier=RiskTier.R3)
     check("Runtime skoru bildirilen tabani dusuremiyor",
@@ -396,8 +396,8 @@ def main() -> int:
     # uretir. Bunlar bu script icin **beklenen** davranistir; ciktiyi
     # kirletmemesi icin susturulur. `--log` ile geri acilir.
     if not args.log:
-        logging.getLogger("robotics_agent").setLevel(logging.ERROR)
-        logging.getLogger("robotics_agent.tools.registry").setLevel(logging.ERROR)
+        logging.getLogger("certaops").setLevel(logging.ERROR)
+        logging.getLogger("certaops.tools.registry").setLevel(logging.ERROR)
 
     load_all_tools()
     print(f"{BOLD}CertaOps 0.1.0 - kabul dogrulamasi{RESET}")

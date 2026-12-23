@@ -15,14 +15,14 @@ from contextlib import suppress
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
-from robotics_agent.cache import get_tool_cache
-from robotics_agent.config import Settings, get_settings
-from robotics_agent.contracts import ActorContext, ExecutionContext
-from robotics_agent.core import PACKS, get_audit_ledger, route
-from robotics_agent.observability import TelemetryCollector, log_context
-from robotics_agent.privacy import build_dlp_engine, sanitize_for_client, sanitize_text
-from robotics_agent.security_at_rest import maybe_cipher
-from robotics_agent.tools import load_all_tools
+from certaops.cache import get_tool_cache
+from certaops.config import Settings, get_settings
+from certaops.contracts import ActorContext, ExecutionContext
+from certaops.core import PACKS, get_audit_ledger, route
+from certaops.observability import TelemetryCollector, log_context
+from certaops.privacy import build_dlp_engine, sanitize_for_client, sanitize_text
+from certaops.security_at_rest import maybe_cipher
+from certaops.tools import load_all_tools
 
 from ..providers import ModelMessage, ModelProvider, ModelRequest, build_provider
 from .budget import Budget, BudgetedProvider, run_bounded

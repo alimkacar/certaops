@@ -26,15 +26,15 @@ from mcp.server.transport_security import TransportSecurityMiddleware, Transport
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from robotics_agent.channels.auth import (
+from certaops.channels.auth import (
     AuthenticationError,
     Authenticator,
     SharedRateLimiter,
     client_bucket,
 )
-from robotics_agent.config import get_settings, setup_logging
-from robotics_agent.core import get_state_db
-from robotics_agent.tools import load_all_tools
+from certaops.config import get_settings, setup_logging
+from certaops.core import get_state_db
+from certaops.tools import load_all_tools
 
 from . import mcp_app
 

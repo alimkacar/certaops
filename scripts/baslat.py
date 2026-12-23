@@ -41,7 +41,7 @@ import threading
 import time
 from pathlib import Path
 
-PROJE = Path(__file__).resolve().parent
+PROJE = Path(__file__).resolve().parents[1]
 YEREL_ENV = PROJE / ".env.local"
 PRINCIPALS = PROJE / "config" / "principals.json"
 VENV = PROJE / ".venv"

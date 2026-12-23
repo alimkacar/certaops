@@ -24,8 +24,8 @@ from jsonschema import Draft202012Validator
 from mcp.server.lowlevel import Server
 from mcp.shared.exceptions import MCPError
 
-from robotics_agent.contracts import ActorContext
-from robotics_agent.tools.registry import REGISTRY, ToolSpec
+from certaops.contracts import ActorContext
+from certaops.tools.registry import REGISTRY, ToolSpec
 
 from . import mcp_prompts
 from . import mcp_server as core

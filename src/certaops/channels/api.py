@@ -3,7 +3,7 @@
 Calistirma:
     uvicorn certaops.api:app --reload --port 8000 --no-proxy-headers
 veya
-    python run_api.py
+    python scripts/run_api.py
 
 API guvenlik ve sureklilik kapilari burada uygulanir:
   - Kimlik dogrulama ve actor context (AGENT_AUTH_MODE)

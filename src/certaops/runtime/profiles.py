@@ -22,7 +22,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from robotics_agent.core.router import BOOTSTRAP_PACK
+from certaops.core.router import BOOTSTRAP_PACK
 
 __all__ = [
     "DOMAIN_PROFILES",

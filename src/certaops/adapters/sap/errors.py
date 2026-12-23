@@ -192,7 +192,7 @@ class SAPFault:
                     + ". Bu bir anahtar sorunu DEGILDIR: gecersiz anahtarda gecit "
                     "JSON `fault` dondururdu, kota asiminda 429 donerdi. Anahtarin "
                     "canli oldugunu ayni anahtarla farkli bir sandbox urunune "
-                    "istek atarak dogrulayin: python scripts/teshis_401.py. "
+                    "istek atarak dogrulayin: python scripts/diagnose_sap_401.py. "
                     "Tum servislerde ayni hata varsa hedef sistem topluca "
                     "erisilemez durumdadir ve duzeltme SAP tarafindadir; yalniz "
                     f"bazi servislerde varsa '{self.target_api}' o sistemde acik degildir."

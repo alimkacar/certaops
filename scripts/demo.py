@@ -9,13 +9,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).parent / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from robotics_agent.config import get_settings  # noqa: E402
-from robotics_agent.contracts import ActorContext  # noqa: E402
-from robotics_agent.core import AGENT_SPECS, domains_for_packs, schema_token_report  # noqa: E402
-from robotics_agent.sap import build_backend  # noqa: E402
-from robotics_agent.tools import (  # noqa: E402
+from certaops.config import get_settings  # noqa: E402
+from certaops.contracts import ActorContext  # noqa: E402
+from certaops.core import AGENT_SPECS, domains_for_packs, schema_token_report  # noqa: E402
+from certaops.sap import build_backend  # noqa: E402
+from certaops.tools import (  # noqa: E402
     ToolContext,
     anthropic_tool_definitions,
     execute_tool,

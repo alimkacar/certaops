@@ -75,17 +75,17 @@ import os
 import sys
 from typing import Any
 
-from robotics_agent.config import UnsafeProductionConfig, get_settings, setup_logging
-from robotics_agent.contracts import ActorContext
-from robotics_agent.core.router import PACKS, domains_for_packs
-from robotics_agent.sap import build_backend
-from robotics_agent.tools import (
+from certaops.config import UnsafeProductionConfig, get_settings, setup_logging
+from certaops.contracts import ActorContext
+from certaops.core.router import PACKS, domains_for_packs
+from certaops.sap import build_backend
+from certaops.tools import (
     ToolContext,
     execute_tool,
     load_all_tools,
     visible_tool_names,
 )
-from robotics_agent.tools.registry import REGISTRY
+from certaops.tools.registry import REGISTRY
 
 log = logging.getLogger(__name__)
 

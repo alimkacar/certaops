@@ -108,10 +108,10 @@ def main(argv: list[str] | None = None) -> int:
         _configure_local(args.port)
         print(f"{DIM}Sahte SAP Gateway 127.0.0.1:{args.port} uzerinde calisiyor.{RESET}")
 
-    from robotics_agent.adapters.sap import SAPError, SAPNotSupported
-    from robotics_agent.config import Settings
-    from robotics_agent.sap import build_backend
-    from robotics_agent.sap.models import PurchaseRequisitionItem
+    from certaops.adapters.sap import SAPError, SAPNotSupported
+    from certaops.config import Settings
+    from certaops.sap import build_backend
+    from certaops.sap.models import PurchaseRequisitionItem
 
     settings = Settings()
     problems = settings.sap.validate()
