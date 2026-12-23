@@ -25,10 +25,10 @@ from mcp import Client  # noqa: E402
 from mcp.client.streamable_http import streamable_http_client  # noqa: E402
 
 from certaops import mcp_http, mcp_server  # noqa: E402
-from robotics_agent.channels.auth import hash_token  # noqa: E402
-from robotics_agent.config import get_settings  # noqa: E402
-from robotics_agent.contracts import Evidence  # noqa: E402
-from robotics_agent.tools import load_all_tools  # noqa: E402
+from certaops.channels.auth import hash_token  # noqa: E402
+from certaops.config import get_settings  # noqa: E402
+from certaops.contracts import Evidence  # noqa: E402
+from certaops.tools import load_all_tools  # noqa: E402
 
 VIEWER_TOKEN = "viewer-token-7f3a9c"
 BUYER_TOKEN = "buyer-token-b21e44"
@@ -99,7 +99,7 @@ def env(monkeypatch, tmp_path):
         monkeypatch.delenv(key, raising=False)
     # Sabit pencere: test dakika sinirina denk gelirse sayaclar sifirlanmasin.
     clock = SimpleNamespace(time=lambda: 1_800_000_010.0, monotonic=time.monotonic)
-    monkeypatch.setattr("robotics_agent.channels.auth.time", clock)
+    monkeypatch.setattr("certaops.channels.auth.time", clock)
     load_all_tools()
     yield monkeypatch
     get_settings(reload=True)
@@ -160,8 +160,6 @@ def test_kimliksiz_mod_bayrakla_bile_loopback_disinda_baslamaz(env):
         )
 
 
-
-
 def test_oidc_audience_bossa_baslamaz(env):
     env.setenv("AGENT_AUTH_MODE", "oidc")
     env.setenv("AGENT_OIDC_ISSUER", "https://idp.firma.test")
@@ -171,13 +169,7 @@ def test_oidc_audience_bossa_baslamaz(env):
         mcp_http.build_http_app(load(), host="127.0.0.1", port=8765)
 
 
-
-
-
-
 # --- kimlik -----------------------------------------------------------------
-
-
 
 
 def _oidc(env, monkeypatch):
@@ -230,8 +222,6 @@ def test_oidc_rfc9728_metadata_ve_audience_zorunlulugu(env, monkeypatch):
     assert right.status_code == 200
 
 
-
-
 # --- ag sinirlari -----------------------------------------------------------
 @pytest.mark.parametrize(
     "extra, status",
@@ -246,16 +236,10 @@ def test_host_ve_origin_allowlisti(env, extra, status):
     assert ok.status_code == 200
 
 
-
-
-
-
-
-
 def test_kaba_kuvvet_kilidi_dogrulamadan_once_uygulanir(env, monkeypatch):
     """Kilitli IP'den gelen GECERLI token da 429 alir; aksi halde limit bosunadir."""
     env.setenv("AGENT_RATE_LIMIT", "15")  # basarisiz deneme limiti: 5
-    from robotics_agent.channels.auth import Authenticator
+    from certaops.channels.auth import Authenticator
 
     resolved = []
     original = Authenticator.resolve
@@ -278,8 +262,6 @@ def test_kaba_kuvvet_kilidi_dogrulamadan_once_uygulanir(env, monkeypatch):
     assert len(resolved) == before, "kilitliyken token dogrulanmamali"
 
 
-
-
 # --- yetki ------------------------------------------------------------------
 
 
@@ -298,12 +280,14 @@ def test_paralel_iki_kullanici_birbirinin_kimligini_gormez(env, monkeypatch):
     monkeypatch.setattr("certaops.mcp_server.run_isolated_tool", overlapping)
 
     def stored(subject, roles):
-        from robotics_agent.contracts import ActorContext
+        from certaops.contracts import ActorContext
 
         actor = ActorContext(subject=subject, tenant=settings.sap.tenant, roles=roles)
         ctx = mcp_server.build_context(settings, actor)
         return ctx.store_evidence(
-            {"owner": subject.split("@")[0]}, tool="t", evidence=Evidence(source_system="T", source_api="t")
+            {"owner": subject.split("@")[0]},
+            tool="t",
+            evidence=Evidence(source_system="T", source_api="t"),
         )
 
     ids = {

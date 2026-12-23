@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from robotics_agent.adapters.bpa import ApprovalRequest, LocalApprovalGateway
-from robotics_agent.config import Settings
-from robotics_agent.contracts import ActorContext
-from robotics_agent.core import approval_payload_for, reset_audit_cache, reset_state_db_cache
-from robotics_agent.sap import build_backend, schema_cache
-from robotics_agent.tools import ToolContext, execute_tool, load_all_tools
+from certaops.adapters.bpa import ApprovalRequest, LocalApprovalGateway
+from certaops.config import Settings
+from certaops.contracts import ActorContext
+from certaops.core import approval_payload_for, reset_audit_cache, reset_state_db_cache
+from certaops.sap import build_backend, schema_cache
+from certaops.tools import ToolContext, execute_tool, load_all_tools
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
